@@ -271,6 +271,12 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk
 .set-grid .h{font-size:13px;color:var(--ink-3)}
 @media (max-width:640px){.set-grid{grid-template-columns:repeat(3,1fr)}.set-grid .h{display:none}.set-grid .lab{grid-column:1/-1;margin-top:10px}}
 
+.cam-err{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:24px;background:rgba(0,0,0,.82);color:#fff;font-size:15px;line-height:1.6;overflow-y:auto}
+.cam-err[hidden],.cam-count[hidden]{display:none}
+.cam-err h3{font-size:20px;margin:0 0 10px}.cam-err ol{margin:0 0 6px;padding-left:22px}.cam-err li{margin-bottom:6px}.cam-err b{color:#fff}
+.cam-err .cam-code{color:#aaa;font-size:13px}.cam-err-btn{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.cam-err-btn button{border:0;border-radius:10px;padding:12px 18px;font:inherit;cursor:pointer;background:#fff;color:#111;font-weight:600}.cam-err-btn button+button{background:rgba(255,255,255,.18);color:#fff}
+.cam-bg .cam-view{max-width:1100px;margin:0 auto;width:100%}
 .cam-bg{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column}
 .cam-view{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .cam-view video{width:100%;height:100%;object-fit:contain;background:#000}
@@ -690,28 +696,54 @@ function deliverFile(inp, file){
 }
 async function openLiveCamera(inp){
   const slot = inp.closest('.slot'), side = slot && slot.id === 'slot-side';
-  let facing = 'environment', stream = null, timer = 0, busy = false;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+
+  let facing = mobile ? 'environment' : 'user', stream = null, timer = mobile ? 0 : 5, busy = false;
   const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','카메라');
   bg.innerHTML = `<div class="cam-view"><video playsinline autoplay muted></video>
-      <svg class="cam-guide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,.35)" stroke-width=".3" stroke-dasharray="1.5 1.5"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,.2)" stroke-width=".3" stroke-dasharray="1.5 1.5"/></svg>
-      <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} 휴대폰은 가슴 높이에서 똑바로 세워 주세요.</div>
+      <svg class="cam-guide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,.35)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,.2)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/></svg>
+      <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} ${mobile ? '휴대폰은 가슴 높이에서 똑바로 세워 주세요.' : '노트북에서 1.5~2m 떨어져 서고, 화면이 기울지 않게 세워 주세요. 타이머를 켜면 편해요.'}</div>
       <div class="cam-count" hidden></div></div>
-    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">타이머 끔</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><button type="button" data-c="album">앨범</button></div>`;
+    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">${mobile ? '타이머 끔' : '타이머 5초'}</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><button type="button" data-c="album">앨범</button></div>`;
   document.body.appendChild(bg); document.body.style.overflow = 'hidden';
   const video = bg.querySelector('video'), cnt = bg.querySelector('.cam-count'), shoot = bg.querySelector('[data-c=shoot]');
   const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
   const close = () => { stop(); bg.remove(); document.body.style.overflow = ''; };
+  const errBox = document.createElement('div'); errBox.className = 'cam-err'; errBox.hidden = true; bg.querySelector('.cam-view').appendChild(errBox);
+  const showErr = err => {
+    const n = (err && err.name) || '', mac = /Mac/i.test(navigator.platform || navigator.userAgent), win = /Win/i.test(navigator.platform || navigator.userAgent);
+    let t, d;
+    if (/NotAllowed|Permission|Security/i.test(n)){ t = '카메라 사용이 막혀 있어요';
+      d = `<ol><li>주소창 왼쪽의 <b>자물쇠(또는 설정) 아이콘</b>을 눌러 <b>카메라 → 허용</b>으로 바꿔 주세요.</li><li>그다음 아래 <b>다시 시도</b>를 눌러 주세요.</li>${win ? '<li>그래도 안 되면 Windows <b>설정 → 개인 정보 및 보안 → 카메라</b>에서 ‘카메라 액세스’와 ‘데스크톱 앱이 카메라에 액세스하도록 허용’을 켜 주세요.</li>' : ''}${mac ? '<li>그래도 안 되면 Mac <b>시스템 설정 → 개인정보 보호 및 보안 → 카메라</b>에서 사용 중인 브라우저를 켜 주세요.</li>' : ''}</ol>`; }
+    else if (/NotReadable|TrackStart|Abort/i.test(n)){ t = '카메라를 다른 프로그램이 쓰고 있어요';
+      d = '<ol><li>줌, 팀즈, 카메라 앱, 다른 브라우저 탭처럼 카메라를 쓰는 프로그램을 닫아 주세요.</li><li>노트북에 카메라 끄기 스위치나 덮개(가림막)가 있다면 열어 주세요.</li><li>아래 <b>다시 시도</b>를 눌러 주세요.</li></ol>'; }
+    else if (/NotFound|DevicesNotFound|Overconstrained/i.test(n)){ t = '카메라를 찾지 못했어요';
+      d = '<ol><li>외장 웹캠이라면 USB가 잘 꽂혀 있는지 확인해 주세요.</li><li>카메라가 없다면 휴대폰으로 찍은 사진을 <b>앨범</b>에서 골라 주세요.</li></ol>'; }
+    else { t = '카메라를 켜지 못했어요'; d = `<p>브라우저를 크롬이나 엣지 최신 버전으로 열어 다시 시도해 주세요.</p><p class="cam-code">${esc(n || String(err))}</p>`; }
+    errBox.innerHTML = `<h3>${t}</h3>${d}<div class="cam-err-btn"><button type="button" data-e="retry">다시 시도</button><button type="button" data-e="album">앨범에서 고르기</button></div>`;
+    errBox.hidden = false;
+    errBox.querySelector('[data-e=retry]').onclick = () => start();
+    errBox.querySelector('[data-e=album]').onclick = () => bg.querySelector('[data-c=album]').click();
+  };
   const start = async () => {
-    stop(); shoot.disabled = true;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1920 } } });
-      video.srcObject = stream; video.classList.toggle('mirror', facing === 'user');
-      await video.play().catch(()=>{}); shoot.disabled = false;
-    } catch(err){
-      close();
-      toast(/NotAllowed|Permission/i.test(err.name||'') ? '카메라 권한이 꺼져 있어요. 휴대폰 기본 카메라로 열게요.' : '이 브라우저에서 카메라를 켜지 못했어요. 기본 카메라로 열게요.');
-      setTimeout(() => nativePick(inp), 300);
+    stop(); shoot.disabled = true; errBox.hidden = true;
+    const tries = [
+      { audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } } },
+      { audio:false, video:{ facingMode:{ ideal:facing } } },
+      { audio:false, video:true }
+    ];
+    let lastErr = null;
+    for (const c of tries){
+      try { stream = await navigator.mediaDevices.getUserMedia(c); break; }
+      catch(err){ lastErr = err; if (/NotAllowed|Permission|Security/i.test(err.name || '')) break; }
     }
+    if (!stream){ showErr(lastErr); return; }
+    const tr = stream.getVideoTracks()[0], st = (tr && tr.getSettings && tr.getSettings()) || {};
+    const isUser = st.facingMode ? st.facingMode === 'user' : facing === 'user' || !mobile;
+    video.srcObject = stream; video.classList.toggle('mirror', isUser);
+    await video.play().catch(()=>{});
+    shoot.disabled = false;
+    try { const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); bg.querySelector('[data-c=flip]').hidden = devs.length < 2; } catch(e){}
   };
   const capture = () => new Promise(res => {
     const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return res(null);
