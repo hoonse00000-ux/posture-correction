@@ -662,10 +662,22 @@ function normEmail(e){
   return e;
 }
 const fbReady = () => FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId;
+function showServerDown(e){
+  // 서버 설정이 들어 있는 배포본에서는 이 기기 저장(비밀번호) 방식으로 넘어가지 않음: 응답이 연구자에게 전달되지 않기 때문
+  const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+  const isFile = location.protocol === 'file:';
+  document.querySelector('main').innerHTML = `<div class="flow" style="max-width:460px;margin-top:8vh"><div class="panel">
+    <h2 style="margin:0 0 8px">서버에 연결하지 못했어요</h2>
+    <p class="muted" style="margin:0 0 14px">지금은 응답을 저장할 수 없어서 잠시 멈췄어요. 인터넷 연결을 확인하고 다시 시도해 주세요.</p>
+    ${inClaude || isFile ? `<div class="notice info" style="margin-bottom:14px">${inClaude ? 'Claude 미리보기 화면에서는 서버에 연결할 수 없어요.' : '파일을 직접 열면 서버에 연결되지 않을 수 있어요.'} 아래 주소에서 열어 주세요.<br><b>hoonse00000-ux.github.io/posture-correction</b></div>` : ''}
+    <p class="small muted" style="margin:0 0 14px">오류 내용: ${esc(String((e && (e.code || e.message)) || e || ''))}</p>
+    <button class="btn primary block" onclick="location.reload()">다시 시도</button>
+  </div></div>`;
+}
 async function boot(){
   if (fbReady()){
     try { await bootFirebase(FIREBASE_CONFIG); return; }
-    catch(e){ console.warn('Firebase 연결 실패', e); Store.fbError = 'Firebase에 연결하지 못했어요(' + (e.message||e) + '). 이 기기에 저장하는 방식으로 진행해요.'; Store.mode = 'local'; Store.db = null; }
+    catch(e){ console.warn('Firebase 연결 실패', e); showServerDown(e); return; }
   }
   let db = null, user = null;
   if (window.claude && typeof window.claude.use === 'function'){
