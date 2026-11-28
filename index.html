@@ -549,7 +549,7 @@ async function bootFirebase(cfg){
   auM.onAuthStateChanged(auth, u => {
     Store.fbUid = u ? u.uid : null;
     Store.fbEmail = u && !u.isAnonymous ? u.email : '';
-    Store.isAdmin = !!(u && !u.isAnonymous && u.email && ADMIN_EMAILS.includes(u.email.toLowerCase()));
+    Store.isAdmin = !!(u && !u.isAnonymous && u.email && ADMIN_EMAILS.some(e => normEmail(e) === normEmail(u.email)));
     subscribeRecords(Store.isAdmin);
     autoSeed();
     if (Store.ready){ updateNav(); if (current === 'admin') renderAdmin(); }
@@ -579,6 +579,13 @@ async function autoSeed(){
     toast('서버에 기본 설문(15문항)과 시작 화면 문구를 넣었어요.');
   } catch(e){ console.warn('기본 설문 넣기 실패', e); }
   finally { seeding = false; }
+}
+// Gmail은 주소의 점(.)과 대소문자, + 뒤를 구분하지 않으므로 같은 계정으로 봄
+function normEmail(e){
+  e = String(e || '').trim().toLowerCase();
+  const [local, domain] = e.split('@');
+  if (domain === 'gmail.com' || domain === 'googlemail.com') return local.split('+')[0].replace(/\./g, '') + '@gmail.com';
+  return e;
 }
 const fbReady = () => FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId;
 async function boot(){
@@ -1552,8 +1559,8 @@ function renderAdmin(){
     const kakao = /KAKAOTALK/i.test(navigator.userAgent);
     el.innerHTML = `<div class="flow" style="max-width:440px"><div class="ahead"><div><h1>연구자 로그인</h1><p>연구자로 등록된 Google 계정으로 로그인하세요.</p></div></div>
       <div class="panel">
-        ${Store.fbEmail && !Store.isAdmin ? `<p class="notice" style="margin:0 0 14px"><b>${esc(Store.fbEmail)}</b>은 연구자로 등록되지 않은 계정이에요. 등록된 계정으로 다시 로그인해 주세요.</p>` : ''}
-        ${Store.fbDenied ? `<p class="notice" style="margin:0 0 14px"><b>${esc(Store.fbEmail)}</b>은 웹앱의 연구자 목록에는 있지만, Firebase 보안 규칙이 응답 보기를 막고 있어요. Firebase 콘솔 > Firestore Database > 규칙에 새 규칙을 붙여 넣고 게시한 뒤 아래 ‘다시 확인’을 눌러 주세요.</p>
+        ${Store.fbEmail && !Store.isAdmin ? `<p class="notice" style="margin:0 0 14px">Google이 알려 준 이 계정의 주소는 <b>${esc(Store.fbEmail)}</b>예요. 웹앱의 연구자 목록에 없는 주소라 들어갈 수 없어요. 등록된 계정으로 다시 로그인하거나, 이 주소를 연구자로 추가해 달라고 요청하세요.</p>` : ''}
+        ${Store.fbDenied ? `<p class="notice" style="margin:0 0 14px">웹앱은 <b>${esc(Store.fbEmail)}</b>을 연구자로 인식했지만, Firebase 보안 규칙이 응답 보기를 막고 있어요.<br>Firebase 콘솔 &gt; Firestore Database &gt; 규칙의 이메일 목록에 <b>${esc(Store.fbEmail)}</b>가 글자 그대로(점 포함, 소문자) 들어 있는지 확인하고 게시한 뒤 ‘다시 확인’을 눌러 주세요.</p>
           <button class="btn block" id="fbRetry" type="button" style="margin-bottom:10px">다시 확인</button>` : ''}
         ${inApp ? `<p class="notice" style="margin:0 0 14px">${kakao ? '카카오톡' : '앱 안'} 브라우저에서는 Google 로그인이 막혀 있어요. Safari나 Chrome으로 열어 주세요.</p>
           ${kakao ? `<a class="btn block" style="margin-bottom:10px" href="kakaotalk://web/openExternal?url=${encodeURIComponent(location.href.split('#')[0] + '#admin')}">다른 브라우저로 열기</a>` : ''}` : ''}
