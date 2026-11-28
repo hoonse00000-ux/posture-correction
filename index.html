@@ -256,6 +256,7 @@ table.t td{padding:11px 10px;border-bottom:1px solid var(--rule);vertical-align:
 table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums}
 table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk)}
 .tbl-wrap{overflow-x:auto}
+.dl-list{display:grid;gap:6px}.dl-list.cls{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.dl-opt{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--rule);border-radius:10px;cursor:pointer;font-size:14px}.dl-opt b{margin-left:auto;font-weight:600;color:var(--ink-2)}.dl-opt.dis{opacity:.45;cursor:default}.dl-opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
 .cb{width:17px;height:17px;accent-color:var(--accent);cursor:pointer;vertical-align:middle}
 .delta-up{color:var(--good);font-weight:600}.delta-down{color:var(--bad);font-weight:600}
 .qedit{border:1px solid var(--rule);border-radius:12px;padding:14px;background:var(--sunk);margin-bottom:10px}
@@ -311,14 +312,7 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk
    아래 null 자리에 그대로 붙여 넣으세요. 넣으면 모든 기기의 응답이 Firebase에 저장됩니다.
    예) const FIREBASE_CONFIG = { apiKey: "AIza...", authDomain: "my-app.firebaseapp.com", projectId: "my-app", storageBucket: "my-app.appspot.com", messagingSenderId: "123", appId: "1:123:web:abc" };
    ========================================================= */
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyD5IWN-OuiS-6RqZ8PVKimGCQ3p_D-VoII",
-  authDomain: "zasegoujung.firebaseapp.com",
-  projectId: "zasegoujung",
-  storageBucket: "zasegoujung.firebasestorage.app",
-  messagingSenderId: "958710035309",
-  appId: "1:958710035309:web:4a4994cef537e8c346e064"
-};
+const FIREBASE_CONFIG = { apiKey: "AIza...", authDomain: "my-app.firebaseapp.com", projectId: "my-app", storageBucket: "my-app.appspot.com", messagingSenderId: "123", appId: "1:123:web:abc" };
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 /* 연구자 Google 계정 (Firestore 보안 규칙의 목록과 똑같이 맞춰 주세요) */
 const ADMIN_EMAILS = ['hoonse00000@gmail.com', 'sw.almond06@gmail.com', 'gigayu7@gmail.com', 'kangminkim1125@gmail.com', 'binn121015@gmail.com', 'gksgud4005@gmail.com'];
@@ -1807,7 +1801,7 @@ function adminDash(){
     <div class="tbl-wrap" style="margin-top:14px"><table class="t"><thead><tr><th style="width:34px"><input type="checkbox" id="selAll" aria-label="모두 선택" class="cb"></th><th>학번 · 이름</th><th>참여일</th><th class="num">처음</th><th class="num">스트레칭 후</th><th class="num">변화</th><th>등급</th><th>받은 해결책</th><th>설문</th></tr></thead>
       <tbody>${rows.length ? rows.map(x => { const d = (x.preV!=null&&x.postV!=null) ? x.postV-x.preV : null; const evp = x.post ? evaluate(x.post.metrics||{}) : (x.pre ? evaluate(x.pre.metrics||{}) : null);
         return `<tr class="click" data-rec="${esc(x.r.id)}" tabindex="0"><td><input type="checkbox" class="cb sel" value="${esc(x.r.id)}" aria-label="${esc(dispName(x.r))} 선택"></td><td>${x.r.studentNo?`<span class="muted small">${esc(x.r.studentNo)}</span> `:""}<b>${esc(x.r.name)}</b></td><td class="small muted">${x.r.createdAt?fmtDate(x.r.createdAt):'–'}</td><td class="num">${fmt(x.preV,dp)}</td><td class="num">${fmt(x.postV,dp)}</td><td class="num ${dc(d,mt.better)}">${d==null?'–':(d>0?'+':'')+fmt(d,dp)}</td><td>${evp?`<span class="pill ${evp.grade.c}">${evp.grade.t}</span>`:'<span class="muted">–</span>'}</td><td class="small">${solutionNames(x.post || x.pre).join(', ') || '<span class="muted">–</span>'}</td><td>${Object.keys(x.r.surveys||{}).length?'<span class="pill good">완료</span>':'<span class="pill gray">미응답</span>'}</td></tr>`; }).join('') : `<tr><td colspan="9" class="muted">${totalAll ? '조건에 맞는 참여자가 없어요. 필터를 바꿔 보세요.' : '참여자가 아직 없어요.'}</td></tr>`}</tbody></table></div>
-    <div class="row" style="margin-top:12px"><button class="btn sm danger" id="delSel" disabled>선택한 응답 지우기</button><span class="small muted">행을 누르면 참여자별 기록을 볼 수 있어요.</span><span class="spacer"></span><button class="btn sm" id="copyCsv">CSV 복사</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn sm danger" id="delSel" disabled>선택한 응답 지우기</button><span class="small muted">행을 누르면 참여자별 기록을 볼 수 있어요.</span><span class="spacer"></span><button class="btn sm primary" id="dlBtn">⬇ 결과 다운로드</button></div>
   </div>
   <div class="panel">
     <h3>생활습관과 자세 점수의 관계</h3>
@@ -1826,7 +1820,7 @@ function adminDash(){
   delSel.onclick = async () => { const ids = selBoxes.filter(b=>b.checked).map(b=>b.value); if (!ids.length) return;
     if (await askConfirm(`선택한 ${ids.length}명의 설문 응답과 측정 기록을 지울까요? 되돌릴 수 없어요.`, '지우기')){ adminEditing = false; await deleteRecords(ids); } };
   $$('#adminBody tr[data-rec]').forEach(tr => { tr.onclick = () => showDetail(tr.dataset.rec); tr.onkeydown = e => { if (e.key==='Enter') showDetail(tr.dataset.rec); }; });
-  $('#copyCsv').onclick = () => copyText(buildCsv(recs));
+  $('#dlBtn').onclick = () => openDownload();
   bindFilterBar();
   if ($('#scX')){ $('#scX').onchange = e => { scatterX = e.target.value; adminDash(); }; $('#scY').onchange = e => { scatterY = e.target.value; adminDash(); }; }
   if (!window.Chart){ $$('#adminBody .chart-box').forEach(b => { b.style.height='auto'; b.innerHTML = '<div class="empty">그래프 도구를 불러오지 못했어요. 표와 CSV를 참고하세요.</div>'; }); return; }
@@ -1857,19 +1851,105 @@ function solutionNames(meas){
   const keys = meas.solutions || (evaluate(meas.metrics||{}) || {}).exercises || [];
   return keys.map(k => exOf(k) ? exOf(k).name : k);
 }
-function buildCsv(list){
-  const qs = []; sortedSurveys().forEach(s => (s.questions||[]).forEach(q => qs.push({ s, q })));
-  const head = ['학번','이름','참여일','측정시점','측정일시','자세점수','목각도CVA(°)','어깨각SA(°)','머리기울기(°)','어깨높이차(°)','골반높이차(°)','몸통기울기(°)','촬영횟수(정면/측면)','다시촬영필요','관찰항목','받은해결책', ...qs.map(x=>`${x.s.title}:${x.q.text}`)];
-  const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
-  const lines = [head.map(cell).join(',')];
+function buildTable(list, o){
+  o = Object.assign({ measure:true, survey:true, solution:true, records:'all' }, o||{});
+  const qs = []; if (o.survey) sortedSurveys().forEach(s => (s.questions||[]).forEach(q => qs.push({ s, q })));
+  const mHead = o.measure ? ['측정시점','측정일시','자세점수','등급','목각도CVA(°)','어깨각SA(°)','머리기울기(°)','어깨높이차(°)','골반높이차(°)','몸통기울기(°)','촬영횟수(정면/측면)','다시촬영필요','관찰항목'] : [];
+  const head = ['학번','학년','반','번호','이름','참여일', ...mHead, ...(o.solution?['받은해결책']:[]), ...qs.map(x=>`${x.s.title}:${x.q.text}`)];
+  const rows = [];
   (list || sortedRecords()).forEach(r => {
-    const ans = qs.map(x => { const a=(r.surveys||{})[x.s.id]; return a&&a.answers ? a.answers[x.q.id] : ''; });
-    const joined = r.createdAt ? new Date(r.createdAt).toLocaleDateString('ko-KR') : '';
-    const ms = [...(r.measures||[])].sort((a,b)=>a.at-b.at);
-    if (!ms.length) lines.push([r.studentNo||'',r.name,joined,'','','','','','','','','','','','','',...ans].map(cell).join(','));
-    ms.forEach(m => { const mm = m.metrics||{}, ev = evaluate(mm) || {}, n = m.shots || mm.n || {}; lines.push([r.studentNo||'', r.name, joined, m.phase==='post'?'스트레칭 후':'처음', new Date(m.at).toLocaleString('ko-KR'), scoreOf(m), fmt(mm.cva), fmt(mm.sa), fmt(mm.headTilt), fmt(mm.shoulderTilt), fmt(mm.pelvisTilt), fmt(mm.trunkTilt), `${n.front||0}/${n.side||0}`, ev.retake ? '예' : '', (ev.tags||[]).join(' / '), solutionNames(m).join(' / '), ...ans].map(cell).join(',')); });
+    const c = classOf(r) || {};
+    const base = [r.studentNo||'', c.grade??'', c.cls??'', c.num??'', r.name||'', r.createdAt ? new Date(r.createdAt).toLocaleDateString('ko-KR') : ''];
+    const ans = qs.map(x => { const a=(r.surveys||{})[x.s.id]; const v = a&&a.answers ? a.answers[x.q.id] : ''; return Array.isArray(v) ? v.join(', ') : (v ?? ''); });
+    let ms = [...(r.measures||[])].sort((a,b)=>a.at-b.at);
+    if (o.records === 'latest') ms = ['pre','post'].map(ph => latestMeasure(r, ph)).filter(Boolean);
+    if (o.records === 'last') { const l = ms[ms.length-1]; ms = l ? [l] : []; }
+    if (!o.measure && !o.solution) ms = [];
+    if (!o.measure && o.solution) { const l = latestMeasure(r,'post') || latestMeasure(r,'pre'); ms = l ? [l] : []; }
+    if (!ms.length){ rows.push([...base, ...mHead.map(()=>''), ...(o.solution?['']:[]), ...ans]); return; }
+    ms.forEach(m => { const mm = m.metrics||{}, ev = evaluate(mm) || {}, n = m.shots || mm.n || {};
+      const mv = o.measure ? [m.phase==='post'?'스트레칭 후':'처음', new Date(m.at).toLocaleString('ko-KR'), scoreOf(m) ?? '', ev.grade ? ev.grade.t : '', fmtN(mm.cva), fmtN(mm.sa), fmtN(mm.headTilt), fmtN(mm.shoulderTilt), fmtN(mm.pelvisTilt), fmtN(mm.trunkTilt), `${n.front||0}/${n.side||0}`, ev.retake ? '예' : '', (ev.tags||[]).join(' / ')] : [];
+      rows.push([...base, ...mv, ...(o.solution?[solutionNames(m).join(' / ')]:[]), ...ans]); });
   });
-  return lines.join('\n');
+  return { head, rows };
+}
+function fmtN(v){ return (v==null || isNaN(v)) ? '' : Math.round(v*10)/10; }
+function tableToCsv(t){
+  const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+  return [t.head, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n');
+}
+function buildCsv(list){ return tableToCsv(buildTable(list)); }
+let xlsxLib = null;
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (xlsxLib) return xlsxLib;
+  xlsxLib = new Promise((res, rej) => { const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = () => window.XLSX ? res(window.XLSX) : rej(new Error('xlsx')); sc.onerror = () => { xlsxLib = null; rej(new Error('xlsx')); };
+    document.head.appendChild(sc); setTimeout(() => { if (!window.XLSX){ xlsxLib = null; rej(new Error('timeout')); } }, 15000); });
+  return xlsxLib;
+}
+function saveBlob(blob, name){
+  try { const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); return true; } catch(e){ return false; }
+}
+function openDownload(scope){
+  const filtered = filteredRecords(), all = sortedRecords();
+  const selIds = $$('#adminBody .sel').filter(b=>b.checked).map(b=>b.value);
+  const fActive = F.grade || F.cls || F.q || F.status;
+  if (!scope) scope = selIds.length ? 'sel' : fActive ? 'filter' : 'all';
+  const opt = (v, l, n, dis) => `<label class="dl-opt${dis?' dis':''}"><input type="radio" name="dlScope" value="${v}" ${scope===v?'checked':''} ${dis?'disabled':''}> <span>${l}</span> <b>${n}명</b></label>`;
+  const today = new Date(), stamp = `${today.getFullYear()}${String(today.getMonth()+1).padStart(2,'0')}${String(today.getDate()).padStart(2,'0')}`;
+  openModal(`<div class="row"><h3 style="margin:0">설문 결과 다운로드</h3><span class="spacer"></span><button class="btn sm ghost" id="dlClose">닫기</button></div>
+    <label class="f" style="margin-top:16px">어떤 참여자를 받을까요?</label>
+    <div class="dl-list">${opt('all','전체 참여자', all.length)}${opt('filter', fActive ? '지금 필터 조건에 맞는 참여자' : '필터 조건 (설정된 필터 없음)', filtered.length, !fActive)}${opt('sel','표에서 체크한 참여자', selIds.length, !selIds.length)}${opt('class','학년·반 고르기', '<span id="dlClsN">0</span>')}</div>
+    <div id="dlClassBox" style="display:none;margin-top:8px"></div>
+    <label class="f" style="margin-top:16px">포함할 내용</label>
+    <div class="dl-list"><label class="dl-opt"><input type="checkbox" id="dlM" checked> <span>자세 측정 결과 (각도·점수·등급)</span></label><label class="dl-opt"><input type="checkbox" id="dlSol" checked> <span>받은 해결책</span></label><label class="dl-opt"><input type="checkbox" id="dlS" checked> <span>설문 응답</span></label></div>
+    <label class="f" for="dlRec" style="margin-top:16px">측정 기록이 여러 개일 때</label>
+    <select id="dlRec"><option value="all">모든 측정 기록 (한 사람이 여러 줄)</option><option value="latest">처음·스트레칭 후 각각 최근 기록만</option><option value="last">가장 최근 기록 1개만 (한 사람당 한 줄)</option></select>
+    <label class="f" style="margin-top:16px">파일 형식</label>
+    <div class="dl-list"><label class="dl-opt"><input type="radio" name="dlFmt" value="xlsx" checked> <span>엑셀 (.xlsx)</span></label><label class="dl-opt"><input type="radio" name="dlFmt" value="csv"> <span>CSV (.csv · 한글 안 깨지게 저장)</span></label></div>
+    <label class="f" for="dlName" style="margin-top:16px">파일 이름</label>
+    <input type="text" id="dlName" value="자세설문결과_${stamp}" maxlength="60">
+    <div class="small muted" id="dlInfo" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:14px"><button class="btn sm ghost" id="dlCopy">CSV 복사</button><span class="spacer"></span><button class="btn primary" id="dlGo">다운로드</button></div>`);
+  const classes = [...new Set(all.map(classKey))].sort((a,b) => a === 'none' ? 1 : b === 'none' ? -1 : (+a.split('-')[0] - +b.split('-')[0]) || (+a.split('-')[1] - +b.split('-')[1]));
+  $('#dlClassBox').innerHTML = classes.length ? `<div class="dl-list cls">${classes.map(k=>`<label class="dl-opt"><input type="checkbox" class="dlCls" value="${k}" ${F.cls===k || (!F.cls && F.grade && k.startsWith(F.grade+'-')) ? 'checked':''}> <span>${classLabel(k)}</span> <b>${all.filter(r=>classKey(r)===k).length}명</b></label>`).join('')}</div>` : '<div class="muted small">참여자가 없어요.</div>';
+  const pick = () => { const v = ($('input[name=dlScope]:checked')||{}).value;
+    if (v === 'filter') return filtered; if (v === 'sel') return all.filter(r => selIds.includes(r.id));
+    if (v === 'class'){ const ks = $$('.dlCls').filter(b=>b.checked).map(b=>b.value); return all.filter(r => ks.includes(classKey(r))); }
+    return all; };
+  const opts = () => ({ measure: $('#dlM').checked, survey: $('#dlS').checked, solution: $('#dlSol').checked, records: $('#dlRec').value });
+  const info = () => { $('#dlClassBox').style.display = ($('input[name=dlScope]:checked')||{}).value === 'class' ? 'block' : 'none';
+    const list = pick(), t = buildTable(list, opts()); $('#dlClsN').textContent = all.filter(r => $$('.dlCls').filter(b=>b.checked).map(b=>b.value).includes(classKey(r))).length; $('#dlInfo').textContent = `참여자 ${list.length}명 · ${t.rows.length}줄 · ${t.head.length}열`; $('#dlGo').disabled = !list.length; };
+  $$('#modal input, #modal select').forEach(i => i.addEventListener('change', info)); info();
+  loadXlsx().catch(()=>{});
+  $('#dlClose').onclick = closeModal;
+  $('#dlCopy').onclick = () => { const t = buildTable(pick(), opts()); closeModal(); copyText(tableToCsv(t)); };
+  $('#dlGo').onclick = async () => {
+    const list = pick(); if (!list.length){ toast('받을 참여자가 없어요.'); return; }
+    const t = buildTable(list, opts()), fmtSel = $('input[name=dlFmt]:checked').value;
+    const name = ($('#dlName').value.trim() || '자세설문결과').replace(/[\\/:*?"<>|]/g, '_');
+    const btn = $('#dlGo'); btn.disabled = true; btn.textContent = '만드는 중…';
+    let ok = false;
+    if (fmtSel === 'xlsx'){
+      try { const X = await loadXlsx();
+        const ws = X.utils.aoa_to_sheet([t.head, ...t.rows]);
+        ws['!cols'] = t.head.map((h, i) => ({ wch: Math.min(40, Math.max(6, String(h).length * 1.6, ...t.rows.slice(0, 200).map(r => String(r[i] ?? '').length * 1.3))) }));
+        ws['!autofilter'] = { ref: ws['!ref'] }; ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+        const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '설문결과');
+        const crit = Store.settingsFull, ci = [['항목','값'],['다운로드 일시', new Date().toLocaleString('ko-KR')],['참여자 수', list.length],['CVA 양호 ≥', crit.cvaGood],['CVA 주의 ≥', crit.cvaAlert],['SA 양호 ≥', crit.saGood],['SA 주의 ≥', crit.saAlert],['좌우 기울기 양호 ≤', crit.tiltGood],['좌우 기울기 위험 >', crit.tiltRetake],['안내','이 결과는 진단이 아닌 연구용 참고 자료입니다.']];
+        const ws2 = X.utils.aoa_to_sheet(ci); ws2['!cols'] = [{wch:22},{wch:40}]; X.utils.book_append_sheet(wb, ws2, '판정기준');
+        const out = X.write(wb, { bookType:'xlsx', type:'array' });
+        ok = saveBlob(new Blob([out], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name + '.xlsx');
+      } catch(e){ toast('엑셀 도구를 불러오지 못해 CSV로 받을게요.'); }
+    }
+    if (!ok) ok = saveBlob(new Blob(['﻿' + tableToCsv(t)], { type:'text/csv;charset=utf-8' }), name + '.csv');
+    if (ok){ closeModal(); toast(`${list.length}명의 결과를 내려받았어요.`); }
+    else { closeModal(); copyText(tableToCsv(t)); }
+  };
 }
 function showDetail(id){
   const r = getRec(id); if (!r) return;
@@ -2086,7 +2166,7 @@ function adminData(){
   $('#adminBody').innerHTML = `
   <div class="panel"><h3>백업과 옮기기</h3>
     <p class="sub">설문, 참여자, 측정, 기준을 JSON 텍스트로 복사해 두거나, 다른 기기에서 복사한 백업을 붙여 넣어 합칠 수 있어요.</p>
-    <div class="row"><button class="btn" id="exportJson">백업 복사</button><button class="btn" id="exportCsv">결과 CSV 복사</button></div>
+    <div class="row"><button class="btn" id="exportJson">백업 복사</button><button class="btn" id="exportCsv">⬇ 결과 다운로드 (엑셀·CSV)</button></div>
     <label class="f" for="importBox" style="margin-top:16px">백업 붙여 넣기</label>
     <textarea id="importBox" placeholder="백업 JSON" style="min-height:90px"></textarea>
     <div class="row" style="margin-top:8px"><span class="spacer"></span><button class="btn" id="importJson">백업 합치기</button></div>
@@ -2096,7 +2176,7 @@ function adminData(){
     <div class="row"><button class="btn danger" id="wipeMeasures">자세 측정 기록만 모두 지우기</button><button class="btn danger" id="wipeAll">모든 응답 결과 지우기</button></div>
     <p class="small muted" style="margin:8px 0 0">설문 문항, 판정 기준, 비밀번호는 그대로 남아요.</p></div>`;
   $('#exportJson').onclick = () => copyText(JSON.stringify({ app:'adhl-posture', v:2, surveys:Store.surveys, records:Store.records, settings:{...Store.settingsFull, pinHash:undefined, apiKey:undefined} }, null, 1));
-  $('#exportCsv').onclick = () => copyText(buildCsv());
+  $('#exportCsv').onclick = () => openDownload('all');
   $('#importBox').onfocus = () => adminEditing = true;
   $('#importJson').onclick = async () => {
     let data; try { data = JSON.parse($('#importBox').value); } catch(e){ toast('JSON 형식이 올바르지 않아요.'); return; }
