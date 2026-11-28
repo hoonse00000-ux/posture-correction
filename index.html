@@ -1360,7 +1360,7 @@ function untouchedPoints(){
   const out = [];
   ['front','side'].forEach(k => { const s = A[k]; if (!s) return;
     Object.keys(s.points).forEach(key => {
-      const need = s.method === 'manual' || (k === 'side' && key === 'c7');   // C7은 AI가 추정만 하므로 항상 직접 확인
+      const need = s.method === 'manual';   // AI가 찾은 점(C7 자동 추정 포함)은 그대로 써도 됨
       if (need && !(s.touched||{})[key]) out.push(`${k==='front'?'정면':'측면'} ${POINT_INFO[key].label}`);
     }); });
   return out;
@@ -1379,7 +1379,7 @@ async function finishMeasure(){
   const m = lastEval.m, ev = lastEval.ev;
   const meas = { id: uid('m'), phase: R.phase, at: Date.now(), score: ev.score,
     metrics: { headTilt:m.headTilt, shoulderTilt:m.shoulderTilt, pelvisTilt:m.pelvisTilt, trunkTilt:m.trunkTilt, cva:m.cva, sa:m.sa, high:m.high, all:m.all, spread:m.spread, n:m.n },
-    shots: m.n, tags: ev.tags, solutions: ev.exercises, retake: ev.retake,
+    shots: m.n, tags: ev.tags, solutions: ev.exercises, retake: ev.retake, c7Est: !!(A.side && A.side.method !== 'manual' && !(A.side.touched||{}).c7),
     front: ptsOf('front'), side: ptsOf('side') };
   R.rec.measures = [...(R.rec.measures||[]), meas];
   const btn = $('#toResult'); btn.disabled = true;
@@ -1680,16 +1680,16 @@ async function runAI(k){
   } else {
     const ear = avgPt(a.side.ear, b && b.side.ear), sh = avgPt(a.side.shoulder, b && b.side.shoulder), hip = avgPt(a.side.hip, b && b.side.hip), nose = avgPt(a.nose, b && b.nose);
     slot.points = { ear:strip(ear), c7:estimateC7(ear, sh, nose, slot.w, slot.h), shoulder:strip(sh), hip:strip(hip) };
-    warn.push('초록 점(목 뒤 7번 목뼈)은 추정 위치예요. 목 뒤에서 가장 튀어나온 뼈에 맞춰 주세요.');
+    slot.c7Auto = true;
   }
   slot.method = 'ai'; slot.engine = engine; slot.edited = false;
   drawEditor(k); updateResult();
-  setStatus(k, apiNote + (b ? `${engine}가 원본·좌우반전 사진을 분석해 평균 위치를 찾았어요. ` : `${engine}가 위치를 찾았어요. `) + (warn.join(' ') || '어긋난 점은 끌어서 고쳐 주세요.'), warn.length || apiNote ? '' : 'ok');
+  setStatus(k, apiNote + (b ? `${engine}가 원본·좌우반전 사진을 분석해 평균 위치를 찾았어요. ` : `${engine}가 위치를 찾았어요. `) + (k === 'side' ? '초록 점(목 뒤 7번 목뼈)은 AI가 자동으로 추정한 위치라 그대로 두셔도 돼요. ' : '') + (warn.join(' ') || '크게 어긋난 점만 끌어서 고쳐 주세요.'), warn.length || apiNote ? '' : 'ok');
 }
 
 const POINT_GUIDE = {
   front: [['--ear','귀(이주)','양쪽 귓구멍 바로 앞 작은 돌기'],['--sh','어깨 끝 뼈(견봉)','양쪽 어깨 맨 끝의 뼈'],['--hip','골반','허리 아래 골반 양옆']],
-  side:  [['--ear','귀 구슬','귓구멍 바로 앞 작은 돌기'],['--c7','목 뒤 7번 목뼈 (꼭 직접 확인)','고개를 숙이면 가장 튀어나오는 뼈'],['--sh','어깨 끝 뼈(견봉)','어깨 위쪽 끝에 튀어나온 뼈'],['--hip','골반','허리 옆 골반 뼈']]
+  side:  [['--ear','귀 구슬','귓구멍 바로 앞 작은 돌기'],['--c7','목 뒤 7번 목뼈 (자동 추정)','귀·어깨 위치와 몸 비율로 AI가 계산한 위치예요. 그대로 두셔도 돼요'],['--sh','어깨 끝 뼈(견봉)','어깨 위쪽 끝에 튀어나온 뼈'],['--hip','골반','허리 옆 골반 뼈']]
 };
 function mountEditor(k){
   const box = $('#ed-'+k); if (!box) return;
@@ -2036,7 +2036,7 @@ function solutionNames(meas){
 function buildTable(list, o){
   o = Object.assign({ measure:true, survey:true, solution:true, records:'all' }, o||{});
   const qs = []; if (o.survey) sortedSurveys().forEach(s => (s.questions||[]).forEach(q => qs.push({ s, q })));
-  const mHead = o.measure ? ['측정시점','측정일시','자세점수','등급','목각도CVA(°)','어깨각SA(°)','머리기울기(°)','어깨높이차(°)','골반높이차(°)','몸통기울기(°)','촬영횟수(정면/측면)','다시촬영필요','관찰항목'] : [];
+  const mHead = o.measure ? ['측정시점','측정일시','자세점수','등급','목각도CVA(°)','어깨각SA(°)','머리기울기(°)','어깨높이차(°)','골반높이차(°)','몸통기울기(°)','촬영횟수(정면/측면)','다시촬영필요','관찰항목','목뼈(C7)위치'] : [];
   const head = ['학번','학년','반','번호','이름','참여일', ...mHead, ...(o.solution?['받은해결책']:[]), ...qs.map(x=>`${x.s.title}:${x.q.text}`)];
   const rows = [];
   (list || sortedRecords()).forEach(r => {
@@ -2050,7 +2050,7 @@ function buildTable(list, o){
     if (!o.measure && o.solution) { const l = latestMeasure(r,'post') || latestMeasure(r,'pre'); ms = l ? [l] : []; }
     if (!ms.length){ rows.push([...base, ...mHead.map(()=>''), ...(o.solution?['']:[]), ...ans]); return; }
     ms.forEach(m => { const mm = m.metrics||{}, ev = evaluate(mm) || {}, n = m.shots || mm.n || {};
-      const mv = o.measure ? [m.phase==='post'?'스트레칭 후':'처음', new Date(m.at).toLocaleString('ko-KR'), scoreOf(m) ?? '', ev.grade ? ev.grade.t : '', fmtN(mm.cva), fmtN(mm.sa), fmtN(mm.headTilt), fmtN(mm.shoulderTilt), fmtN(mm.pelvisTilt), fmtN(mm.trunkTilt), `${n.front||0}/${n.side||0}`, ev.retake ? '예' : '', (ev.tags||[]).join(' / ')] : [];
+      const mv = o.measure ? [m.phase==='post'?'스트레칭 후':'처음', new Date(m.at).toLocaleString('ko-KR'), scoreOf(m) ?? '', ev.grade ? ev.grade.t : '', fmtN(mm.cva), fmtN(mm.sa), fmtN(mm.headTilt), fmtN(mm.shoulderTilt), fmtN(mm.pelvisTilt), fmtN(mm.trunkTilt), `${n.front||0}/${n.side||0}`, ev.retake ? '예' : '', (ev.tags||[]).join(' / '), m.c7Est ? 'AI 자동 추정' : (mm.cva != null ? '직접 확인' : '')] : [];
       rows.push([...base, ...mv, ...(o.solution?[solutionNames(m).join(' / ')]:[]), ...ans]); });
   });
   return { head, rows };
