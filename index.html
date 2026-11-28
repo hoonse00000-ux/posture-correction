@@ -221,6 +221,11 @@ label.btn:focus-within{outline:3px solid rgba(43,80,200,.45);outline-offset:2px}
 .cmp td.num,.cmp th.num{text-align:right}
 .ex-list{display:grid;gap:10px}
 .ex{border:1px solid var(--rule);border-radius:12px;padding:14px 16px}
+.ex-body{display:grid;grid-template-columns:200px 1fr;gap:14px;align-items:start;margin-top:10px}
+@media (max-width:560px){.ex-body{grid-template-columns:1fr}}
+.ex-fig{margin:0;background:var(--sunk);border-radius:10px;padding:8px}
+.ex-fig svg{display:block;width:100%;height:auto}
+.ex-fig figcaption{font-size:11px;color:var(--ink-3);margin-top:4px;line-height:1.4}
 .ex summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px}
 .ex summary::-webkit-details-marker{display:none}
 .ex summary h4{font-size:15.5px;font-weight:600}
@@ -345,22 +350,90 @@ const DEFAULT_POINTS = {
   front:{earL:{x:.44,y:.16},earR:{x:.56,y:.16},shL:{x:.36,y:.28},shR:{x:.64,y:.28},hipL:{x:.42,y:.56},hipR:{x:.58,y:.56}},
   side:{ear:{x:.53,y:.16},c7:{x:.45,y:.25},shoulder:{x:.5,y:.29},hip:{x:.49,y:.56}}
 };
-const EXERCISES = {
-  move:{ name:'30~45분마다 자세 바꾸기', min:2, why:'모든 참여자에게 가장 먼저 권해요',
-    steps:['공부나 스마트폰을 시작할 때 30~45분 알림을 맞춰 두어요.','알림이 울리면 일어나 1~2분 걷거나 몸을 가볍게 움직여요.','책과 화면은 눈높이 가까이 올리고, 한 자세로 오래 버티지 않아요.'] },
-  chin:{ name:'가벼운 턱 당기기', min:2, why:'목 각도(전방 머리 자세)',
-    steps:['편하게 앉거나 서서 시선은 정면을 봐요.','턱을 힘주지 않고 살짝 뒤로 당겨 3~5초 머물러요. 세게 당기거나 오래 버티지 않아요.','5~10회만 하고, 목이 아프거나 어지러우면 바로 멈춰요.'] },
-  chest:{ name:'가슴 열기 스트레칭', min:3, why:'어깨각(어깨가 앞으로 말린 자세)',
-    steps:['문틀에 팔꿈치를 어깨 높이로 대고 서요.','몸을 천천히 앞으로 내밀어 가슴 앞쪽이 가볍게 늘어나는 곳에서 15~20초 머물러요.','2~3회 반복해요. 어깨를 계속 뒤로 젖힌 채 버티지는 않아요.'] },
-  balance:{ name:'좌우 고르게 쓰기', min:2, why:'어깨 좌우 높이 차이',
-    steps:['가방은 양쪽 어깨로 메고, 짝다리 대신 양발에 체중을 고르게 실어요.','어깨를 천천히 앞뒤로 5번씩 돌려 긴장을 풀어요.','같은 조건에서 다시 촬영해 차이가 반복되는지 확인해요.'] },
-  neck:{ name:'목 옆 가볍게 늘이기', min:2, why:'머리 좌우 기울기',
-    steps:['허리를 편하게 세우고 앉아요.','고개를 천천히 옆으로 기울여 가볍게 늘어나는 곳에서 10~15초 머물러요.','좌우 2~3회씩 하고, 당기는 느낌이 아프면 멈춰요.'] },
-  hip:{ name:'골반 주변 풀기', min:3, why:'골반 좌우 높이 차이',
-    steps:['한쪽 무릎을 꿇고 반대쪽 발을 앞에 둔 자세에서 골반을 살짝 앞으로 보내 20초 머물러요.','반대쪽도 같은 방법으로 해요.','앉아 있을 때 다리를 꼬지 않고 양쪽 엉덩이에 체중을 고르게 실어요.'] },
-  consult:{ name:'증상이 있으면 상담하기', min:0, why:'위험 구간 항목',
-    steps:['다음에 같은 장소·거리·높이에서 다시 측정해 변화를 확인해 보세요.','목·어깨·허리 통증, 저림, 잦은 두통 같은 증상이 계속되면 보건실이나 전문가와 상담해요.','이 결과는 진단이 아니라 학생 연구용 선별 결과예요.'] }
+/* 해결책: 근거가 있는 교정 운동만 골라, 직접 그린 동작 그림과 함께 보여 줘요.
+   근거: 청소년·청년 전방 머리 자세 교정 운동 근거 정리(PubMed 35172275), Kendall 자세 교정 운동,
+   전방 머리 자세·말린 어깨 교정 운동 메타분석(J Manipulative Physiol Ther 2018; BMC Musculoskelet Disord 2024) */
+const FIG = {
+  body:'stroke="var(--ink-2)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"',
+  ghost:'stroke="#c3cad1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="4 4"',
+  move:'stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"',
+  floor:'stroke="#d5dbe0" stroke-width="2" stroke-linecap="round"'
 };
+const arrowHead = (x, y, ang) => { const a = ang*Math.PI/180, l = 7; return `<path d="M${x} ${y} L${(x - l*Math.cos(a - .5)).toFixed(1)} ${(y - l*Math.sin(a - .5)).toFixed(1)} M${x} ${y} L${(x - l*Math.cos(a + .5)).toFixed(1)} ${(y - l*Math.sin(a + .5)).toFixed(1)}" ${FIG.move}/>`; };
+const EX_SVG = {
+  move:`<svg viewBox="0 0 200 120"><line x1="20" y1="104" x2="180" y2="104" ${FIG.floor}/>
+    <g ${FIG.ghost}><circle cx="52" cy="34" r="9"/><path d="M52 43v28M40 52h24M52 71l-10 18h-10M52 71v33"/><rect x="28" y="70" width="28" height="4"/></g>
+    <g ${FIG.body}><circle cx="128" cy="24" r="9"/><path d="M128 33v36M116 44l12 6 10-8M128 69l-10 35M128 69l12 35"/></g>
+    <path d="M70 60 C 88 46, 100 46, 112 52" ${FIG.move}/>${arrowHead(112,52,25)}
+    <g transform="translate(160 22)"><circle r="14" fill="#fff" stroke="var(--accent)" stroke-width="2.5"/><path d="M0 -8v8l6 4" ${FIG.move}/></g></svg>`,
+  chin:`<svg viewBox="0 0 200 120"><line x1="10" y1="92" x2="190" y2="92" ${FIG.floor}/>
+    <rect x="22" y="80" width="26" height="8" rx="4" fill="#e9edf1"/>
+    <g ${FIG.ghost}><circle cx="36" cy="68" r="11" transform="rotate(-10 36 68)"/><path d="M44 62l6-2"/></g>
+    <g ${FIG.body}><circle cx="38" cy="70" r="11"/><path d="M49 78h62l22-26 22 30h18"/><path d="M58 78h40" stroke-width="2"/></g>
+    <path d="M52 56 q 6 4 4 12" ${FIG.move}/>${arrowHead(56,68,95)}
+    <text x="100" y="22" font-size="11" fill="var(--ink-3)" font-family="inherit">뒤통수는 바닥에 대고</text><text x="100" y="36" font-size="11" fill="var(--ink-3)" font-family="inherit">턱만 살짝 끄덕</text></svg>`,
+  scm:`<svg viewBox="0 0 200 120"><g ${FIG.ghost}><circle cx="100" cy="30" r="13"/></g>
+    <g ${FIG.body}><circle cx="112" cy="27" r="13"/><path d="M100 44v34M72 52h56M100 78l-14 28M100 78l14 28"/><path d="M72 52l14 6"/><path d="M128 52l-4 22"/></g>
+    <circle cx="86" cy="58" r="4" fill="var(--accent)"/>
+    <path d="M104 14 q 12 -6 20 4" ${FIG.move}/>${arrowHead(124,18,60)}
+    <text x="136" y="92" font-size="10.5" fill="var(--ink-3)" font-family="inherit">쇄골 누르고</text><text x="136" y="106" font-size="10.5" fill="var(--ink-3)" font-family="inherit">반대쪽 위로</text></svg>`,
+  pec:`<svg viewBox="0 0 200 120"><line x1="10" y1="108" x2="190" y2="108" ${FIG.floor}/><rect x="118" y="8" width="8" height="100" fill="#e9edf1"/>
+    <g ${FIG.ghost}><circle cx="78" cy="26" r="10"/><path d="M78 36v34l-6 38M78 70l8 38"/></g>
+    <g ${FIG.body}><circle cx="90" cy="26" r="10"/><path d="M88 36l-4 34-8 38M84 70l10 38M88 44h28v-22"/></g>
+    <path d="M60 58 h 22" ${FIG.move}/>${arrowHead(82,58,0)}
+    <text x="132" y="62" font-size="11" fill="var(--ink-3)" font-family="inherit">팔꿈치는</text><text x="132" y="76" font-size="11" fill="var(--ink-3)" font-family="inherit">어깨 높이</text></svg>`,
+  retract:`<svg viewBox="0 0 200 120"><g ${FIG.body}><circle cx="100" cy="20" r="11"/><path d="M100 31v50M66 42h68M66 42l-8 34M134 42l8 34M100 81l-14 30M100 81l14 30"/></g>
+    <g fill="#e9edf1" stroke="var(--ink-2)" stroke-width="2"><path d="M76 46 q 10 2 14 12 l -4 16 q -10 -4 -12 -14z"/><path d="M124 46 q -10 2 -14 12 l 4 16 q 10 -4 12 -14z"/></g>
+    <path d="M62 60 h 14" ${FIG.move}/>${arrowHead(76,60,0)}<path d="M138 60 h -14" ${FIG.move}/>${arrowHead(124,60,180)}
+    <path d="M100 52 v 14" ${FIG.move}/>${arrowHead(100,66,90)}
+    <text x="6" y="114" font-size="11" fill="var(--ink-3)" font-family="inherit">뒤에서 본 모습</text></svg>`,
+  uptrap:`<svg viewBox="0 0 200 120"><g ${FIG.ghost}><circle cx="100" cy="28" r="13"/></g>
+    <g ${FIG.body}><circle cx="86" cy="32" r="13"/><path d="M100 44v34M72 52h56M100 78l-14 28M100 78l14 28M72 52l-8 30"/><path d="M128 52l-6 -18 -26 -10"/></g>
+    <path d="M96 12 q -12 0 -20 8" ${FIG.move}/>${arrowHead(76,20,140)}
+    <text x="134" y="92" font-size="10.5" fill="var(--ink-3)" font-family="inherit">반대쪽 어깨는</text><text x="134" y="106" font-size="10.5" fill="var(--ink-3)" font-family="inherit">아래로 툭</text></svg>`,
+  hip:`<svg viewBox="0 0 200 120"><line x1="10" y1="108" x2="190" y2="108" ${FIG.floor}/>
+    <g ${FIG.ghost}><circle cx="96" cy="22" r="10"/><path d="M96 32v34"/></g>
+    <g ${FIG.body}><circle cx="104" cy="22" r="10"/><path d="M104 32v36M104 68l30 4 2 36M104 68l-22 40h-32M104 44l10 18"/></g>
+    <path d="M86 70 h 18" ${FIG.move}/>${arrowHead(104,70,0)}
+    <text x="128" y="22" font-size="10.5" fill="var(--ink-3)" font-family="inherit">뒤쪽 허벅지</text><text x="128" y="36" font-size="10.5" fill="var(--ink-3)" font-family="inherit">앞이 당기게</text></svg>`,
+  balance:`<svg viewBox="0 0 200 120"><line x1="20" y1="108" x2="180" y2="108" ${FIG.floor}/>
+    <g ${FIG.body}><circle cx="100" cy="20" r="11"/><path d="M100 31v46M74 42h52M74 42l-6 32M126 42l6 32M100 77l-12 31M100 77l12 31"/></g>
+    <rect x="80" y="40" width="40" height="34" rx="6" fill="none" stroke="var(--accent)" stroke-width="2.5"/><path d="M80 44l-6 -2M120 44l6 -2" ${FIG.move}/>
+    <path d="M70 116 h 60" ${FIG.move}/><text x="138" y="60" font-size="10.5" fill="var(--ink-3)" font-family="inherit">양쪽 어깨로</text><text x="138" y="74" font-size="10.5" fill="var(--ink-3)" font-family="inherit">양발 고르게</text></svg>`,
+  consult:`<svg viewBox="0 0 200 120"><g ${FIG.body}><circle cx="72" cy="30" r="12"/><path d="M72 42v34M52 54h40M72 76l-12 30M72 76l12 30"/></g>
+    <rect x="120" y="28" width="52" height="52" rx="12" fill="var(--accent-soft)"/><path d="M146 40v28M132 54h28" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/></svg>`
+};
+const EXERCISES = {
+  move:{ name:'30~45분마다 자세 바꾸기', min:2, why:'모든 참여자에게 가장 먼저 권해요', target:'오래 같은 자세로 있을 때 굳는 목·등·허리 근육',
+    dose:'30~45분마다 1~2분', steps:['공부나 스마트폰을 시작할 때 30~45분 알림을 맞춰 두어요.','알림이 울리면 일어나 1~2분 걷거나 몸을 가볍게 움직여요.','책과 화면은 눈높이 가까이 올려, 고개를 숙이는 시간을 줄여요.'],
+    caution:'바른 자세로 오래 버티는 것보다 자주 바꾸는 것이 더 중요해요.' },
+  chin:{ name:'누워서 턱 당기기 (깊은 목 굽힘근 강화)', min:3, why:'목 각도(머리가 앞으로 나온 자세)', target:'목 앞쪽 깊은 근육(깊은 목 굽힘근)',
+    dose:'5초 유지 × 10회, 하루 1~2번', steps:['바닥에 누워 무릎을 세우고, 뒤통수를 바닥(얇은 수건)에 대요.','뒤통수가 바닥에서 떨어지지 않게 한 채, 턱만 살짝 끄덕이듯 당겨 5초 머물러요.','천천히 풀고 10회 반복해요. 앉아서 할 때도 같은 느낌으로 살짝만 당겨요.'],
+    caution:'세게 당기거나 머리를 들어 올리지 않아요. 어지럽거나 아프면 바로 멈춰요.' },
+  scm:{ name:'목 앞·옆 근육(흉쇄유돌근) 늘이기', min:2, why:'목 각도(머리가 앞으로 나온 자세)', target:'귀 뒤에서 쇄골로 이어지는 목 앞쪽 근육',
+    dose:'20~30초 유지 × 좌우 2회', steps:['의자에 바르게 앉아 한 손으로 같은 쪽 쇄골 바로 아래를 가볍게 눌러요.','고개를 반대쪽으로 기울이고, 턱을 살짝 들어 천장 쪽을 바라봐요.','목 앞쪽이 가볍게 늘어나는 곳에서 20~30초 머문 뒤 반대쪽도 해요.'],
+    caution:'고개를 뒤로 많이 젖히지 않아요. 저림이나 어지러움이 느껴지면 멈춰요.' },
+  pec:{ name:'문틀 가슴 근육 늘이기', min:3, why:'어깨각(어깨가 앞으로 말린 자세)', target:'가슴 근육(대흉근·소흉근)',
+    dose:'20~30초 유지 × 2~3회', steps:['문틀 옆에 서서 팔꿈치를 어깨 높이로 굽혀 문틀에 대요.','한쪽 발을 앞으로 내딛고 몸을 천천히 앞으로 기울여요.','가슴 앞쪽이 가볍게 늘어나는 곳에서 20~30초 머물러요. 반대쪽도 해요.'],
+    caution:'어깨 앞쪽이 찌르듯 아프면 팔 높이를 조금 낮춰요.' },
+  retract:{ name:'날개뼈 모으기 (어깨 뒤 근육 강화)', min:3, why:'어깨각(어깨가 앞으로 말린 자세)', target:'어깨뼈를 뒤로 모으는 근육(중·하부 승모근, 능형근)',
+    dose:'5초 유지 × 10회 × 2세트', steps:['허리를 세우고 앉거나 서서 팔은 편하게 내려요.','양쪽 날개뼈를 등 가운데로 모으면서 살짝 아래로 내려 5초 머물러요.','어깨가 귀 쪽으로 올라가지 않게 주의하며 10회 반복해요.'],
+    caution:'허리를 젖히거나 가슴을 과하게 내밀지 않아요.' },
+  uptrap:{ name:'어깨 위 근육(상부 승모근) 늘이기', min:2, why:'어깨 높이 차이·머리 기울기', target:'목 옆에서 어깨 위로 이어지는 근육',
+    dose:'20~30초 유지 × 좌우 2회', steps:['의자에 앉아 한 손으로 의자 바닥을 잡아 그쪽 어깨를 내려요.','다른 손을 머리 위에 얹고 고개를 반대쪽으로 천천히 기울여요.','목 옆이 가볍게 늘어나는 곳에서 20~30초 머물러요. 높은 쪽 어깨를 더 신경 써서 해요.'],
+    caution:'손으로 머리를 세게 당기지 않아요. 손 무게만 얹는 정도면 충분해요.' },
+  hip:{ name:'무릎 꿇고 고관절 앞쪽 늘이기', min:3, why:'골반 좌우 높이 차이', target:'골반 앞쪽 근육(고관절 굽힘근)',
+    dose:'20~30초 유지 × 좌우 2회', steps:['한쪽 무릎을 바닥에 대고, 반대쪽 발은 앞에 두어 무릎을 90°로 굽혀요.','상체를 세운 채 골반을 천천히 앞으로 밀어요.','뒤쪽 다리 허벅지 앞이 가볍게 당기는 곳에서 20~30초 머문 뒤 바꿔요.'],
+    caution:'허리를 뒤로 젖히지 말고, 무릎 아래에 수건을 깔아요.' },
+  balance:{ name:'좌우 고르게 쓰는 생활 습관', min:0, why:'어깨·골반 좌우 높이 차이', target:'한쪽으로 쏠린 생활 습관',
+    dose:'매일', steps:['가방은 양쪽 어깨로 메고, 무거운 짐은 양손에 나눠 들어요.','서 있을 때 짝다리 대신 양발에 체중을 고르게 실어요.','앉을 때 다리를 꼬지 않고 양쪽 엉덩이에 고르게 앉아요.'],
+    caution:'습관을 바꾸는 데는 시간이 걸려요. 다음 측정에서 변화를 비교해 보세요.' },
+  consult:{ name:'증상이 있으면 상담하기', min:0, why:'위험 구간 항목', target:'',
+    dose:'', steps:['다음에 같은 장소·거리·높이에서 다시 측정해 변화를 확인해 보세요.','목·어깨·허리 통증, 팔 저림, 잦은 두통이 계속되면 보건실이나 전문가와 상담해요.','이 결과는 진단이 아니라 학생 연구용 선별 결과예요.'],
+    caution:'' }
+};
+const EX_ALIAS = { chest:'pec', neck:'uptrap' };   // 예전 기록의 해결책 이름
+const exOf = k => EXERCISES[k] || EXERCISES[EX_ALIAS[k]] || null;
 
 /* =========================================================
    유틸
@@ -695,18 +768,19 @@ function evaluate(m, st = Store.settingsFull){
   const by = k => items.find(i => i.key === k);
   const tags = [], messages = [], ex = ['move'];
   const c = by('cva');
-  if (c && c.level === 1){ tags.push('목 각도 주의'); messages.push('목 각도가 주의 구간이에요. 화면을 눈높이로 올리고 자주 자세를 바꿔 보세요.'); ex.push('chin'); }
-  if (c && c.level === 2){ tags.push('목 각도 위험'); messages.push('목 각도가 위험 구간이에요. 머리가 앞으로 나온 자세가 관찰됩니다. 자주 자세를 바꾸고, 목·어깨 통증이나 두통이 있으면 전문가 상담을 고려하세요.'); ex.push('chin','consult'); }
+  if (c && c.level === 1){ tags.push('목 각도 주의'); messages.push('목 각도가 주의 구간이에요. 화면을 눈높이로 올리고 자주 자세를 바꿔 보세요.'); ex.push('chin','scm'); }
+  if (c && c.level === 2){ tags.push('목 각도 위험'); messages.push('목 각도가 위험 구간이에요. 머리가 앞으로 나온 자세가 관찰됩니다. 자주 자세를 바꾸고, 목·어깨 통증이나 두통이 있으면 전문가 상담을 고려하세요.'); ex.push('chin','scm','consult'); }
   const s = by('sa');
-  if (s && s.level === 1){ tags.push('어깨각 주의'); messages.push('어깨가 약간 앞으로 나온 편이에요.'); ex.push('chest'); }
-  if (s && s.level === 2){ tags.push('어깨각 위험'); messages.push('어깨각이 위험 구간이에요. 어깨가 앞으로 말린 자세가 관찰됩니다. 가슴 열기 스트레칭을 해 보고, 통증이 있으면 상담을 고려하세요.'); ex.push('chest','consult'); }
-  [['shoulder','어깨 높이','어깨 높이가 좌우로','balance'],['head','머리 기울기','머리가 한쪽으로','neck'],['pelvis','골반 높이','골반 높이가 좌우로','hip']].forEach(([k, name, desc, e]) => {
+  if (s && s.level === 1){ tags.push('어깨각 주의'); messages.push('어깨가 약간 앞으로 나온 편이에요.'); ex.push('pec','retract'); }
+  if (s && s.level === 2){ tags.push('어깨각 위험'); messages.push('어깨각이 위험 구간이에요. 어깨가 앞으로 말린 자세가 관찰됩니다. 가슴 열기 스트레칭을 해 보고, 통증이 있으면 상담을 고려하세요.'); ex.push('pec','retract','consult'); }
+  [['shoulder','어깨 높이','어깨 높이가 좌우로',['uptrap','balance']],['head','머리 기울기','머리가 한쪽으로',['uptrap']],['pelvis','골반 높이','골반 높이가 좌우로',['hip','balance']]].forEach(([k, name, desc, e]) => {
     const it = by(k); if (!it || !it.level) return;
-    if (it.level === 2){ tags.push(`${name} 위험`); messages.push(`${desc} 많이 기울어 있어요(위험 구간). 좌우를 고르게 쓰는 습관을 들이고, 통증이 있으면 상담을 고려하세요.`); ex.push(e,'consult'); }
-    else { tags.push(`${name} 주의`); messages.push(`${desc} 조금 기울어 있어요. 좌우를 고르게 쓰는 습관을 들여 보세요.`); ex.push(e); }
+    if (it.level === 2){ tags.push(`${name} 위험`); messages.push(`${desc} 많이 기울어 있어요(위험 구간). 좌우를 고르게 쓰는 습관을 들이고, 통증이 있으면 상담을 고려하세요.`); ex.push(...e,'consult'); }
+    else { tags.push(`${name} 주의`); messages.push(`${desc} 조금 기울어 있어요. 좌우를 고르게 쓰는 습관을 들여 보세요.`); ex.push(...e); }
   });
   const retake = items.some(i => i.retake);
-  return { items, score, grade, tags, messages, exercises:[...new Set(ex)], retake, partial: !by('cva') || !by('shoulder'), shots: m.n || null };
+  const exs = [...new Set(ex)].sort((a,b) => (a === 'consult') - (b === 'consult'));
+  return { items, score, grade, tags, messages, exercises:exs, retake, partial: !by('cva') || !by('shoulder'), shots: m.n || null };
 }
 function latestMeasure(rec, phase){
   const list = (rec.measures || []).filter(x => x.phase === phase).sort((a,b)=>b.at-a.at);
@@ -1153,7 +1227,7 @@ function stepResult(){
   const colorOf = c => c==='good'?cssVar('--good'):c==='warn'?'#c98a12':cssVar('--bad');
   const pre = meas.phase === 'post' ? latestMeasure(R.rec, 'pre') : null;
   const preEv = pre ? evaluate(pre.metrics||{}) : null;
-  const exMin = ev.exercises.reduce((a,k)=>a+(EXERCISES[k]?EXERCISES[k].min:0),0);
+  const exMin = ev.exercises.reduce((a,k)=>a+(exOf(k)?exOf(k).min:0),0);
   const n = meas.shots || {};
   const cmpKeys = [['score','자세 점수','점',1],['cva','목 각도','°',1],['sa','어깨각','°',1],['shoulderTilt','어깨 높이 차이','°',-1],['headTilt','머리 기울기','°',-1],['pelvisTilt','골반 높이 차이','°',-1]];
   const cmpRows = preEv ? cmpKeys.map(([k,l,u,dir]) => {
@@ -1182,8 +1256,10 @@ function stepResult(){
     <p class="small muted" style="margin:10px 0 0">키·체형에 따라 사람마다 기준이 달라서, 다른 사람과 비교하기보다 나의 처음 값과 변화를 보는 것이 더 의미 있어요.</p></div>` : ''}
   <div class="panel">
     <div class="row" style="align-items:baseline"><h3 style="margin:0">나에게 맞는 해결책</h3><span class="spacer"></span><span class="small muted">약 ${exMin}분</span></div>
-    <p class="sub" style="margin-top:6px">억지로 버티는 교정보다 자주 움직이는 것이 안전해요. 통증이 느껴지면 바로 멈추세요.</p>
-    <div class="ex-list">${ev.exercises.map((k,i)=>{const x=EXERCISES[k]; if(!x) return ''; return `<details class="ex" ${i<2?'open':''}><summary><div><div class="why">${esc(x.why)}</div><h4>${x.name}</h4></div>${x.min?`<span class="mins">${x.min}분</span>`:''}</summary><ol>${x.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol></details>`}).join('')}</div>
+    <p class="sub" style="margin-top:6px">결과에 맞춰 연구에서 효과가 확인된 교정 운동(목 깊은 근육 강화, 가슴·목 근육 늘이기, 날개뼈 모으기)을 골랐어요. 억지로 버티지 말고, 통증이 느껴지면 바로 멈추세요.</p>
+    <div class="ex-list">${ev.exercises.map((k,i)=>{const x=exOf(k); if(!x) return ''; return `<details class="ex" ${i<3?'open':''}><summary><div><div class="why">${esc(x.why)}</div><h4>${esc(x.name)}</h4></div>${x.dose?`<span class="mins">${esc(x.dose)}</span>`:''}</summary>
+      <div class="ex-body">${EX_SVG[k] || EX_SVG[EX_ALIAS[k]] ? `<figure class="ex-fig" aria-label="${esc(x.name)} 동작 그림">${EX_SVG[k] || EX_SVG[EX_ALIAS[k]]}${/stroke-dasharray/.test(EX_SVG[k] || EX_SVG[EX_ALIAS[k]] || '') ? '<figcaption>회색 점선: 시작 자세 · 진한 선: 동작 자세 · 파란 화살표: 움직이는 방향</figcaption>' : ''}</figure>` : ''}
+      <div>${x.target ? `<p class="small" style="margin:0 0 6px"><b>목표 근육·습관</b> ${esc(x.target)}</p>` : ''}<ol>${x.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${x.caution ? `<p class="small" style="margin:8px 0 0;color:var(--warn)">⚠ ${esc(x.caution)}</p>` : ''}</div></div></details>`}).join('')}</div>
     <div class="actions">
       ${meas.phase==='pre' ? `<button class="btn" id="rAgain">스트레칭 후 다시 측정하기</button>` : `<button class="btn ghost" id="rRetake">사진 다시 찍기</button>`}
       <span class="spacer"></span><button class="btn primary" id="rDone">참여 마치기</button>
@@ -1779,7 +1855,7 @@ function adminDash(){
 function solutionNames(meas){
   if (!meas) return [];
   const keys = meas.solutions || (evaluate(meas.metrics||{}) || {}).exercises || [];
-  return keys.map(k => EXERCISES[k] ? EXERCISES[k].name : k);
+  return keys.map(k => exOf(k) ? exOf(k).name : k);
 }
 function buildCsv(list){
   const qs = []; sortedSurveys().forEach(s => (s.questions||[]).forEach(q => qs.push({ s, q })));
@@ -1976,7 +2052,7 @@ function adminCriteria(){
       <li><b>어깨각 52° 초과 양호</b> — 일부 연구에서 양호 기준으로 쓴 사례가 있어요. (참고 문헌 [2], [3])</li>
       <li><b>사진 측정의 한계</b> — 카메라 수평, 촬영 거리·높이, 조명, 몸과 카메라의 방향, 해상도에 따라 값이 달라져요. 같은 조건에서 여러 번 찍으면 중앙값을 쓰고, 차이가 ${s.retakeSpread}° 이상이면 참고 문구로 알려 줘요. (참고 문헌 [4])</li>
       <li><b>개인 기준선</b> — 키·성별·나이·체형에 따라 차이가 커서 모두에게 같은 ‘정상 자세’를 강요하지 않고, 처음 측정값과 변화량을 함께 보여 줘요.</li>
-      <li><b>안전한 해결책</b> — 턱을 세게 당기거나 어깨를 계속 젖히는 강제 교정 대신, 30~45분마다 자세를 바꾸고 걷거나 움직이도록 안내해요. 결과 문구도 ‘거북목 확정’ 같은 진단 표현을 쓰지 않아요.</li>
+      <li><b>해결책(교정 운동)의 근거</b> — 청소년·청년의 전방 머리 자세에는 누워서 턱 당기기, 목 앞쪽(흉쇄유돌근) 늘이기, 가슴 근육 늘이기, 날개뼈 모으기를 함께 하는 프로그램이 근거 수준이 높다고 정리돼 있어요 (참고 문헌 [5]). 근력·스트레칭을 함께 하는 교정 운동은 전방 머리 자세와 말린 어깨 각도를 개선하는 것으로 메타분석에서 보고됐어요 (참고 문헌 [6], [7]). 어깨 높이·골반 차이에는 상부 승모근·고관절 앞쪽 늘이기와 좌우 고르게 쓰는 습관을 안내해요. 강제 교정 대신 30~45분마다 자세를 바꾸도록 하고, ‘거북목 확정’ 같은 진단 표현은 쓰지 않아요.</li>
     </ul>
     <h3 style="margin-top:20px">참고 문헌</h3>
     <ol class="small" style="margin:0;padding-left:22px;color:var(--ink-2);display:grid;gap:8px" data-allow-copy>
@@ -1984,6 +2060,9 @@ function adminCriteria(){
       <li>Abu-Taleb et al. Effect of adding global postural reeducation to Kendall exercises for treating asymptomatic forward head posture: A single-blinded randomized controlled trial. <i>Journal of Bodywork and Movement Therapies</i>, 2025.</li>
       <li>Moustafa et al. Does improvement towards a normal cervical sagittal configuration aid in the management of cervical myofascial pain syndrome: a 1-year randomized controlled trial. <i>BMC Musculoskeletal Disorders</i>, 2018.</li>
       <li>Karbalaeimahdi et al. Photogrammetry-based smartphone applications for spinal posture assessment: a systematic review and meta-analysis. <i>Scientific Reports</i>, 2025.</li>
+      <li>Evidence-Based Corrective Exercise Intervention for Forward Head Posture in Adolescents and Young Adults Without Musculoskeletal Pathology: A Critically Appraised Topic. 2022. (PubMed 35172275)</li>
+      <li>Sheikhhoseini et al. Effectiveness of Therapeutic Exercise on Forward Head Posture: A Systematic Review and Meta-analysis. <i>Journal of Manipulative and Physiological Therapeutics</i>, 2018.</li>
+      <li>The effect of various therapeutic exercises on forward head posture, rounded shoulder, and hyperkyphosis among people with upper crossed syndrome: a systematic review and meta-analysis. <i>BMC Musculoskeletal Disorders</i>, 2024.</li>
     </ol>
   </div>`;
   $('#adminBody').addEventListener('input', () => adminEditing = true, { once:true });
