@@ -702,7 +702,7 @@ async function openLiveCamera(inp){
   const slot = inp.closest('.slot'), side = slot && slot.id === 'slot-side';
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 
-  let camDevice = '', camAuto = false;
+  let camDevice = '', camAuto = false, camDevs = [], camCur = '', camTried = new Set();
   let facing = mobile ? 'environment' : 'user', stream = null, timer = mobile ? 0 : 5, busy = false;
   const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','카메라');
   bg.innerHTML = `<div class="cam-view"><video playsinline autoplay muted></video>
@@ -746,12 +746,16 @@ async function openLiveCamera(inp){
     let flat = 0;
     for (let i = 0; i < 4; i++){ await new Promise(r => setTimeout(r, 700)); if (tok !== chkTok || !stream || !bg.isConnected) return; try { if (video.videoWidth && frameFlat()) flat++; } catch(e){} }
     if (flat < 3) return;
-    const many = !bg.querySelector('[data-c=dev]').hidden;
+    // 막힌 카메라면 아직 안 써 본 다른 카메라로 자동 전환
+    const next = camDevs.find(d => d.deviceId && !camTried.has(d.deviceId));
+    if (next){ camDevice = next.deviceId; camTried.add(next.deviceId); toast('이 카메라 화면이 막혀 있어서 다른 카메라(' + (next.label || '다음 카메라') + ')로 바꿀게요.'); start(); return; }
+    const many = camDevs.length > 1;
     warn.innerHTML = `<h3>카메라 화면이 보이지 않아요</h3><ol>
       ${many ? '<li>아래 <b>카메라 선택 메뉴</b>에서 연결한 <b>웹캠 이름</b>을 골라 보세요.</li>' : '<li>웹캠 USB를 뽑았다가 다시 꽂고 <b>다시 시도</b>를 눌러 주세요.</li>'}
       <li>노트북·웹캠의 <b>카메라 덮개(가림막)</b>를 열어 주세요.</li>
       <li>키보드의 <b>카메라 끄기 키</b>(F8·F10 등 카메라에 빗금 그림)가 켜져 있으면 눌러서 풀어 주세요.</li>
       <li>줌·팀즈·카메라 앱처럼 카메라를 쓰는 프로그램과 다른 탭을 닫아 주세요.</li>
+      <li>크롬 주소창에 <b>chrome://settings/content/camera</b>를 입력해, 맨 위 카메라 목록에서 <b>웹캠</b>을 고른 뒤 이 화면을 새로고침해 주세요. (엣지는 edge://settings/content/camera)</li>
       <li>레노버라면 <b>Lenovo Vantage → 카메라 개인정보 보호 모드</b>를 꺼 주세요.</li></ol>
       <div class="cam-err-btn"><button type="button" data-w="retry">다시 시도</button><button type="button" data-w="hide">그냥 찍기</button></div>`;
     warn.hidden = false;
@@ -783,6 +787,7 @@ async function openLiveCamera(inp){
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
       const cur = st.deviceId || (tr && tr.getSettings && tr.getSettings().deviceId) || '';
+      camDevs = devs; camCur = cur; if (cur) camTried.add(cur);
       const flip = bg.querySelector('[data-c=flip]'), sel = bg.querySelector('[data-c=dev]');
       if (!mobile && devs.length > 1){
         flip.hidden = true; sel.hidden = false;
@@ -803,7 +808,7 @@ async function openLiveCamera(inp){
   });
   bg.querySelector('[data-c=close]').onclick = close;
   bg.querySelector('[data-c=album]').onclick = () => { close(); const alt = slot && slot.querySelector('input[type=file]:not([capture])'); if (alt) alt.click(); else nativePick(inp); };
-  bg.querySelector('[data-c=dev]').onchange = e => { camDevice = e.target.value; try { localStorage.setItem('adhl-cam', camDevice); } catch(err){} start(); };
+  bg.querySelector('[data-c=dev]').onchange = e => { camDevice = e.target.value; camTried = new Set([camDevice]); try { localStorage.setItem('adhl-cam', camDevice); } catch(err){} start(); };
   bg.querySelector('[data-c=flip]').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; start(); };
   const tb = bg.querySelector('[data-c=timer]');
   tb.onclick = () => { timer = timer === 0 ? 3 : timer === 3 ? 5 : timer === 5 ? 10 : 0; tb.textContent = timer ? `타이머 ${timer}초` : '타이머 끔'; };
