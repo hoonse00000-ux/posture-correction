@@ -703,13 +703,13 @@ async function openLiveCamera(inp){
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 
   let camDevice = '', camAuto = false, camDevs = [], camCur = '', camTried = new Set();
-  let facing = mobile ? 'environment' : 'user', stream = null, timer = mobile ? 0 : 5, busy = false;
+  let facing = mobile ? 'environment' : 'user', stream = null, timer = 0, busy = false;
   const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','카메라');
   bg.innerHTML = `<div class="cam-view"><video playsinline autoplay muted></video>
       <svg class="cam-guide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,.35)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,.2)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/></svg>
-      <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} ${mobile ? '휴대폰은 가슴 높이에서 똑바로 세워 주세요.' : '노트북에서 1.5~2m 떨어져 서고, 화면이 기울지 않게 세워 주세요. 타이머를 켜면 편해요.'}</div>
+      <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} ${mobile ? '휴대폰은 가슴 높이에서 똑바로 세워 주세요.' : '노트북에서 1.5~2m 떨어져 서고, 화면이 기울지 않게 세워 주세요. 혼자 찍을 때는 타이머를 켜면 편해요.'}</div>
       <div class="cam-count" hidden></div></div>
-    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">${mobile ? '타이머 끔' : '타이머 5초'}</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><select data-c="dev" hidden aria-label="카메라 선택"></select><button type="button" data-c="album">앨범</button></div>`;
+    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">타이머 끔</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><select data-c="dev" hidden aria-label="카메라 선택"></select><button type="button" data-c="album">앨범</button></div>`;
   document.body.appendChild(bg); document.body.style.overflow = 'hidden';
   const video = bg.querySelector('video'), cnt = bg.querySelector('.cam-count'), shoot = bg.querySelector('[data-c=shoot]');
   const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
