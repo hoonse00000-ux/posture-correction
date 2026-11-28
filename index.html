@@ -277,6 +277,8 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk
 .cam-err .cam-code{color:#aaa;font-size:13px}.cam-err-btn{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .cam-err-btn button{border:0;border-radius:10px;padding:12px 18px;font:inherit;cursor:pointer;background:#fff;color:#111;font-weight:600}.cam-err-btn button+button{background:rgba(255,255,255,.18);color:#fff}
 .cam-bg .cam-view{max-width:1100px;margin:0 auto;width:100%}
+.cam-bar select{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:10px 12px;font:inherit;font-size:13px;max-width:220px;width:auto}
+.cam-bar select option{color:#111}
 .cam-bg{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column}
 .cam-view{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .cam-view video{width:100%;height:100%;object-fit:contain;background:#000}
@@ -698,13 +700,14 @@ async function openLiveCamera(inp){
   const slot = inp.closest('.slot'), side = slot && slot.id === 'slot-side';
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 
+  let camDevice = '', camAuto = false;
   let facing = mobile ? 'environment' : 'user', stream = null, timer = mobile ? 0 : 5, busy = false;
   const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','카메라');
   bg.innerHTML = `<div class="cam-view"><video playsinline autoplay muted></video>
       <svg class="cam-guide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,.35)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,.2)" stroke-width="1" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/></svg>
       <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} ${mobile ? '휴대폰은 가슴 높이에서 똑바로 세워 주세요.' : '노트북에서 1.5~2m 떨어져 서고, 화면이 기울지 않게 세워 주세요. 타이머를 켜면 편해요.'}</div>
       <div class="cam-count" hidden></div></div>
-    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">${mobile ? '타이머 끔' : '타이머 5초'}</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><button type="button" data-c="album">앨범</button></div>`;
+    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">${mobile ? '타이머 끔' : '타이머 5초'}</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><select data-c="dev" hidden aria-label="카메라 선택"></select><button type="button" data-c="album">앨범</button></div>`;
   document.body.appendChild(bg); document.body.style.overflow = 'hidden';
   const video = bg.querySelector('video'), cnt = bg.querySelector('.cam-count'), shoot = bg.querySelector('[data-c=shoot]');
   const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
@@ -727,7 +730,10 @@ async function openLiveCamera(inp){
   };
   const start = async () => {
     stop(); shoot.disabled = true; errBox.hidden = true;
+    let saved = ''; try { saved = localStorage.getItem('adhl-cam') || ''; } catch(e){}
+    const dev = camDevice || saved;
     const tries = [
+      ...(dev ? [{ audio:false, video:{ deviceId:{ exact:dev }, width:{ ideal:1920 }, height:{ ideal:1080 } } }, { audio:false, video:{ deviceId:{ exact:dev } } }] : []),
       { audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1080 } } },
       { audio:false, video:{ facingMode:{ ideal:facing } } },
       { audio:false, video:true }
@@ -743,7 +749,20 @@ async function openLiveCamera(inp){
     video.srcObject = stream; video.classList.toggle('mirror', isUser);
     await video.play().catch(()=>{});
     shoot.disabled = false;
-    try { const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); bg.querySelector('[data-c=flip]').hidden = devs.length < 2; } catch(e){}
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      const cur = st.deviceId || (tr && tr.getSettings && tr.getSettings().deviceId) || '';
+      const flip = bg.querySelector('[data-c=flip]'), sel = bg.querySelector('[data-c=dev]');
+      if (!mobile && devs.length > 1){
+        flip.hidden = true; sel.hidden = false;
+        sel.innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === cur ? 'selected' : ''}>${esc(d.label || ('카메라 ' + (i+1)))}</option>`).join('');
+        // 처음이고 저장된 선택이 없으면 외장 웹캠(내장 카메라가 아닌 것)을 먼저 고름
+        if (!dev && !camAuto){ camAuto = true; const ext = devs.find(d => d.deviceId !== cur && !/integrated|built.?in|internal|facetime|내장|hd webcam$|front|ir camera/i.test(d.label || ''));
+          const curIsBuiltIn = /integrated|built.?in|internal|facetime|내장/i.test((devs.find(d => d.deviceId === cur) || {}).label || '');
+          if (ext && curIsBuiltIn){ camDevice = ext.deviceId; start(); return; } }
+      } else { sel.hidden = true; flip.hidden = devs.length < 2; }
+      if (cur) try { localStorage.setItem('adhl-cam', cur); } catch(e){}
+    } catch(e){}
   };
   const capture = () => new Promise(res => {
     const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return res(null);
@@ -753,6 +772,7 @@ async function openLiveCamera(inp){
   });
   bg.querySelector('[data-c=close]').onclick = close;
   bg.querySelector('[data-c=album]').onclick = () => { close(); const alt = slot && slot.querySelector('input[type=file]:not([capture])'); if (alt) alt.click(); else nativePick(inp); };
+  bg.querySelector('[data-c=dev]').onchange = e => { camDevice = e.target.value; try { localStorage.setItem('adhl-cam', camDevice); } catch(err){} start(); };
   bg.querySelector('[data-c=flip]').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; start(); };
   const tb = bg.querySelector('[data-c=timer]');
   tb.onclick = () => { timer = timer === 0 ? 3 : timer === 3 ? 5 : timer === 5 ? 10 : 0; tb.textContent = timer ? `타이머 ${timer}초` : '타이머 끔'; };
