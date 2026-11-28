@@ -272,7 +272,9 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk
 @media (max-width:640px){.set-grid{grid-template-columns:repeat(3,1fr)}.set-grid .h{display:none}.set-grid .lab{grid-column:1/-1;margin-top:10px}}
 
 .cam-err{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:24px;background:rgba(0,0,0,.82);color:#fff;font-size:15px;line-height:1.6;overflow-y:auto}
-.cam-err[hidden],.cam-count[hidden]{display:none}
+.cam-err[hidden],.cam-count[hidden],.cam-warn[hidden]{display:none}
+.cam-warn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92%);max-height:90%;overflow-y:auto;background:rgba(20,20,20,.92);color:#fff;border-radius:16px;padding:20px 22px;font-size:15px;line-height:1.6}
+.cam-warn h3{font-size:19px;margin:0 0 8px}.cam-warn ol{margin:0;padding-left:22px}.cam-warn li{margin-bottom:5px}
 .cam-err h3{font-size:20px;margin:0 0 10px}.cam-err ol{margin:0 0 6px;padding-left:22px}.cam-err li{margin-bottom:6px}.cam-err b{color:#fff}
 .cam-err .cam-code{color:#aaa;font-size:13px}.cam-err-btn{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 .cam-err-btn button{border:0;border-radius:10px;padding:12px 18px;font:inherit;cursor:pointer;background:#fff;color:#111;font-weight:600}.cam-err-btn button+button{background:rgba(255,255,255,.18);color:#fff}
@@ -728,8 +730,36 @@ async function openLiveCamera(inp){
     errBox.querySelector('[data-e=retry]').onclick = () => start();
     errBox.querySelector('[data-e=album]').onclick = () => bg.querySelector('[data-c=album]').click();
   };
+  // 화면이 거의 한 가지 색(검정·회색 + 카메라 X 아이콘)이면 카메라가 가려졌거나 꺼진 것으로 보고 안내
+  const warn = document.createElement('div'); warn.className = 'cam-warn'; warn.hidden = true; bg.querySelector('.cam-view').appendChild(warn);
+  let chkTok = 0;
+  const frameFlat = () => {
+    const w = 48, h = 27, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently:true }); g.drawImage(video, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, bins = {}; let n = 0, max = 0, top = '';
+    for (let i = 0; i < d.length; i += 4){ const k = (d[i]>>4)+'-'+(d[i+1]>>4)+'-'+(d[i+2]>>4); bins[k] = (bins[k]||0) + 1; n++; if (bins[k] > max){ max = bins[k]; top = k; } }
+    const [r, gg, b] = top.split('-').map(v => (+v) * 16 + 8), luma = 0.299*r + 0.587*gg + 0.114*b;
+    return max / n > 0.8 && luma < 70 && Math.max(r, gg, b) - Math.min(r, gg, b) < 24;   // 거의 전부 어두운 회색·검정
+  };
+  const checkBlocked = async () => {
+    const tok = ++chkTok; warn.hidden = true;
+    let flat = 0;
+    for (let i = 0; i < 4; i++){ await new Promise(r => setTimeout(r, 700)); if (tok !== chkTok || !stream || !bg.isConnected) return; try { if (video.videoWidth && frameFlat()) flat++; } catch(e){} }
+    if (flat < 3) return;
+    const many = !bg.querySelector('[data-c=dev]').hidden;
+    warn.innerHTML = `<h3>카메라 화면이 보이지 않아요</h3><ol>
+      ${many ? '<li>아래 <b>카메라 선택 메뉴</b>에서 연결한 <b>웹캠 이름</b>을 골라 보세요.</li>' : '<li>웹캠 USB를 뽑았다가 다시 꽂고 <b>다시 시도</b>를 눌러 주세요.</li>'}
+      <li>노트북·웹캠의 <b>카메라 덮개(가림막)</b>를 열어 주세요.</li>
+      <li>키보드의 <b>카메라 끄기 키</b>(F8·F10 등 카메라에 빗금 그림)가 켜져 있으면 눌러서 풀어 주세요.</li>
+      <li>줌·팀즈·카메라 앱처럼 카메라를 쓰는 프로그램과 다른 탭을 닫아 주세요.</li>
+      <li>레노버라면 <b>Lenovo Vantage → 카메라 개인정보 보호 모드</b>를 꺼 주세요.</li></ol>
+      <div class="cam-err-btn"><button type="button" data-w="retry">다시 시도</button><button type="button" data-w="hide">그냥 찍기</button></div>`;
+    warn.hidden = false;
+    warn.querySelector('[data-w=retry]').onclick = () => start();
+    warn.querySelector('[data-w=hide]').onclick = () => { warn.hidden = true; };
+  };
   const start = async () => {
-    stop(); shoot.disabled = true; errBox.hidden = true;
+    stop(); shoot.disabled = true; errBox.hidden = true; warn.hidden = true; chkTok++;
     let saved = ''; try { saved = localStorage.getItem('adhl-cam') || ''; } catch(e){}
     const dev = camDevice || saved;
     const tries = [
@@ -749,6 +779,7 @@ async function openLiveCamera(inp){
     video.srcObject = stream; video.classList.toggle('mirror', isUser);
     await video.play().catch(()=>{});
     shoot.disabled = false;
+    checkBlocked();
     try {
       const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
       const cur = st.deviceId || (tr && tr.getSettings && tr.getSettings().deviceId) || '';
