@@ -893,11 +893,11 @@ function computeMetrics(front, side){
     const p = front.points, w = front.w, h = front.h;
     const pair = (k1,k2) => { const a=p[k1], b=p[k2]; return a.x <= b.x ? lineTilt(a,b,w,h) : lineTilt(b,a,w,h); };
     const he = pair('earL','earR'), sh = pair('shL','shR'), hp = pair('hipL','hipR');
-    m.headTilt = he.deg; m.shoulderTilt = sh.deg; m.pelvisTilt = hp.deg;
-    m.high = { head: he.high, shoulder: sh.high, pelvis: hp.high };
+    m.headTilt = he.deg; m.shoulderTilt = sh.deg; m.pelvisTilt = front.noHip ? null : hp.deg;
+    m.high = { head: he.high, shoulder: sh.high, pelvis: front.noHip ? null : hp.high };
     // 신체 중앙 수직선: 양 골반 가운데 → 양 어깨 가운데 선이 수직에서 벗어난 각도
     const ms = { x:(p.shL.x+p.shR.x)/2, y:(p.shL.y+p.shR.y)/2 }, mh = { x:(p.hipL.x+p.hipR.x)/2, y:(p.hipL.y+p.hipR.y)/2 };
-    m.trunkTilt = Math.abs(Math.atan2((ms.x-mh.x)*w, Math.abs(mh.y-ms.y)*h || 1e-6) * 180 / Math.PI);
+    m.trunkTilt = front.noHip ? null : Math.abs(Math.atan2((ms.x-mh.x)*w, Math.abs(mh.y-ms.y)*h || 1e-6) * 180 / Math.PI);
   }
   if (side && side.points){
     const P = side.points, w = side.w, h = side.h, c7 = P.c7 || P.shoulder;
@@ -1360,6 +1360,7 @@ function untouchedPoints(){
   const out = [];
   ['front','side'].forEach(k => { const s = A[k]; if (!s) return;
     Object.keys(s.points).forEach(key => {
+      if (s.noHip && /^hip/.test(key)) return;
       const need = s.method === 'manual';   // AI가 찾은 점(C7 자동 추정 포함)은 그대로 써도 됨
       if (need && !(s.touched||{})[key]) out.push(`${k==='front'?'정면':'측면'} ${POINT_INFO[key].label}`);
     }); });
@@ -1573,7 +1574,7 @@ async function loadImageFile(k, file){
 function mirrorCanvas(c){ const m = document.createElement('canvas'); m.width = c.width; m.height = c.height; const g = m.getContext('2d'); g.translate(c.width,0); g.scale(-1,1); g.drawImage(c,0,0); return m; }
 // 한 번의 인식 결과를 사진 기준 좌표로 정리 (mirrored면 x를 되돌림)
 function readLandmarks(lm, mirrored){
-  const P = i => ({ x: Math.min(1,Math.max(0, mirrored ? 1 - lm[i].x : lm[i].x)), y: Math.min(1,Math.max(0,lm[i].y)), v: lm[i].visibility ?? 0 });
+  const P = i => ({ x: Math.min(1,Math.max(0, mirrored ? 1 - lm[i].x : lm[i].x)), y: Math.min(1,Math.max(0,lm[i].y)), v: lm[i].visibility ?? 0, out: lm[i].x < -0.02 || lm[i].x > 1.02 || lm[i].y < -0.02 || lm[i].y > 1.02 });
   const pair = (a,b) => { const p=P(a), q=P(b); return p.x <= q.x ? [p,q] : [q,p]; };
   const [earL, earR] = pair(7,8), [shL, shR] = pair(11,12), [hipL, hipR] = pair(23,24), [ankL, ankR] = pair(27,28);
   const nose = P(0);
@@ -1581,7 +1582,13 @@ function readLandmarks(lm, mirrored){
   const sideIdx = (P(7).v + P(11).v + P(23).v) >= (P(8).v + P(12).v + P(24).v) ? [7,11,23] : [8,12,24];
   return { front:{ earL, earR, shL, shR, hipL, hipR }, ank:[ankL, ankR], nose, side:{ ear:P(sideIdx[0]), shoulder:P(sideIdx[1]), hip:P(sideIdx[2]) } };
 }
-const avgPt = (a, b) => b ? { x:(a.x+b.x)/2, y:(a.y+b.y)/2, v:Math.min(a.v,b.v) } : a;
+const avgPt = (a, b) => b ? { x:(a.x+b.x)/2, y:(a.y+b.y)/2, v:Math.min(a.v,b.v), out: !!(a.out || b.out) } : a;
+// 골반이 사진 안에 제대로 보이는지: 화면 밖·낮은 신뢰도·어깨보다 충분히 아래가 아니면 '안 보임'
+function hipVisible(ear, sh, hip, h){
+  if (!hip || hip.out || hip.v < 0.5) return false;
+  const neck = Math.max(8, (sh.y - ear.y) * h), torso = (hip.y - sh.y) * h;
+  return torso > neck * 1.2 && hip.y < 0.995;
+}
 // 제7경추(C7) 추정: 어깨점에서 얼굴 반대쪽(등 쪽)으로, 귀–어깨 거리의 일정 비율만큼 이동
 function estimateC7(ear, shoulder, nose, w, h){
   const dx = (ear.x - shoulder.x) * w, dy = (ear.y - shoulder.y) * h, d = Math.hypot(dx, dy) || 1;
@@ -1672,8 +1679,11 @@ async function runAI(k){
     if (k === 'side' && !direct.c7 && direct.ear && direct.shoulder) pts.c7 = estimateC7(direct.ear, direct.shoulder, { x: direct.ear.x + 0.05, y: direct.ear.y }, slot.w, slot.h);
     slot.points = pts;
   } else if (k === 'front'){
-    const pts = {}; FRONT_KEYS.forEach(key => pts[key] = strip(avgPt(a.front[key], b && b.front[key])));
+    const pts = {}, raw = {}; FRONT_KEYS.forEach(key => { raw[key] = avgPt(a.front[key], b && b.front[key]); pts[key] = strip(raw[key]); });
     slot.points = pts;
+    const mid = (p, q) => ({ x:(p.x+q.x)/2, y:(p.y+q.y)/2, v:Math.min(p.v,q.v), out: p.out || q.out });
+    slot.noHip = !hipVisible(mid(raw.earL, raw.earR), mid(raw.shL, raw.shR), mid(raw.hipL, raw.hipR), slot.h);
+    if (slot.noHip) warn.push('골반이 사진에 보이지 않아 골반 기울기는 빼고 분석했어요. 골반까지 나오게 찍으면 함께 볼 수 있어요.');
     const al = avgPt(a.ank[0], b && b.ank[0]), ar = avgPt(a.ank[1], b && b.ank[1]);
     if (al.v > 0.6 && ar.v > 0.6){ const t = lineTilt(al, ar, slot.w, slot.h).deg; slot.floorTilt = t; if (t > 3) warn.push(`발목 선이 ${fmt(t)}° 기울어져 있어요. 휴대폰을 수평으로 들고 다시 찍으면 더 정확해요.`); }
     if (Math.min(a.front.earL.v, a.front.earR.v) < 0.5) warn.push('귀가 잘 보이지 않아요. 귀 점이 맞는지 확인해 주세요.');
@@ -1681,6 +1691,7 @@ async function runAI(k){
     const ear = avgPt(a.side.ear, b && b.side.ear), sh = avgPt(a.side.shoulder, b && b.side.shoulder), hip = avgPt(a.side.hip, b && b.side.hip), nose = avgPt(a.nose, b && b.nose);
     slot.points = { ear:strip(ear), c7:estimateC7(ear, sh, nose, slot.w, slot.h), shoulder:strip(sh), hip:strip(hip) };
     slot.c7Auto = true;
+    slot.noHip = !hipVisible(ear, sh, hip, slot.h);
   }
   slot.method = 'ai'; slot.engine = engine; slot.edited = false;
   drawEditor(k); updateResult();
@@ -1700,6 +1711,7 @@ function mountEditor(k){
       <label class="btn sm" data-more><input type="file" accept="image/*" capture="environment" data-act="more">(선택) 한 번 더 찍기 <span data-shotn></span></label>
       <button class="btn sm" data-act="ai">AI 다시 인식</button>
       <button class="btn sm" data-act="reset">점 초기 위치로</button>
+      <button class="btn sm" data-act="addhip" hidden>골반 점 직접 넣기</button>
       <span class="spacer"></span>
       <button class="btn sm danger" data-act="clear">사진 지우기</button>
     </div>`;
@@ -1713,14 +1725,19 @@ function mountEditor(k){
   moreIn.onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     A.hist[k].push(computeMetrics(k === 'front' ? A[k] : null, k === 'side' ? A[k] : null));
     loadImageFile(k, f); };
-  box.querySelector('[data-act=reset]').onclick = () => { A[k].points = clone(DEFAULT_POINTS[k]); A[k].method='manual'; A[k].touched = {}; drawEditor(k); updateResult(); };
+  box.querySelector('[data-act=reset]').onclick = () => { A[k].points = clone(DEFAULT_POINTS[k]); A[k].method='manual'; A[k].touched = {}; A[k].noHip = false; drawEditor(k); updateResult(); };
+  box.querySelector('[data-act=addhip]').onclick = () => { const sl = A[k]; if (!sl) return; sl.noHip = false;
+    const P = sl.points, down = 0.28;
+    if (k === 'front'){ P.hipL = { x:P.shL.x + (P.shR.x-P.shL.x)*0.15, y:Math.min(0.98, P.shL.y + down) }; P.hipR = { x:P.shR.x - (P.shR.x-P.shL.x)*0.15, y:Math.min(0.98, P.shR.y + down) }; }
+    else P.hip = { x:P.shoulder.x, y:Math.min(0.98, P.shoulder.y + down) };
+    sl.edited = true; (sl.touched = sl.touched || {}); toast('주황색 골반 점을 실제 골반 위치로 끌어 주세요.'); drawEditor(k); updateResult(); };
   box.querySelector('[data-act=clear]').onclick = () => { A[k] = null; A.hist[k] = []; renderRespondent(); };
   const cv = $('#cv-'+k);
   let drag = null, off = {x:0,y:0};
   const pos = e => { const r = cv.getBoundingClientRect(); return { x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height, rw:r.width, rh:r.height }; };
   cv.addEventListener('pointerdown', e => {
     const p = pos(e), pts = A[k].points; let best = null, bd = 1e9;
-    for (const key in pts){ const dx=(pts[key].x-p.x)*p.rw, dy=(pts[key].y-p.y)*p.rh, d=Math.hypot(dx,dy); if (d<bd){bd=d;best=key;} }
+    for (const key in pts){ if (A[k].noHip && /^hip/.test(key)) continue; const dx=(pts[key].x-p.x)*p.rw, dy=(pts[key].y-p.y)*p.rh, d=Math.hypot(dx,dy); if (d<bd){bd=d;best=key;} }
     if (best && bd < 36){ drag = best; off = { x: pts[best].x - p.x, y: pts[best].y - p.y }; cv.setPointerCapture(e.pointerId); e.preventDefault(); drawEditor(k, drag); }
   });
   cv.addEventListener('pointermove', e => {
@@ -1745,7 +1762,7 @@ function drawEditor(k, active){
   const label = (txt, x, y) => { g.save(); g.font = '600 12px "IBM Plex Sans KR",sans-serif'; const tw = g.measureText(txt).width; x = Math.max(4, Math.min(W - tw - 16, x)); g.fillStyle='rgba(0,0,0,.7)'; g.beginPath(); g.roundRect ? g.roundRect(x, y-11, tw+12, 20, 6) : g.rect(x, y-11, tw+12, 20); g.fill(); g.fillStyle='#fff'; g.fillText(txt, x+6, y+4); g.restore(); };
   const m = computeMetrics(k==='front'?slot:null, k==='side'?slot:null);
   if (k === 'front'){
-    [['earL','earR','--ear',m.headTilt,m.high.head],['shL','shR','--sh',m.shoulderTilt,m.high.shoulder],['hipL','hipR','--hip',m.pelvisTilt,m.high.pelvis]].forEach(([a,b,c,v]) => {
+    [['earL','earR','--ear',m.headTilt,m.high.head],['shL','shR','--sh',m.shoulderTilt,m.high.shoulder],...(slot.noHip ? [] : [['hipL','hipR','--hip',m.pelvisTilt,m.high.pelvis]])].forEach(([a,b,c,v]) => {
       const pa=P(a), pb=P(b), left = pa.x<=pb.x?pa:pb, right = pa.x<=pb.x?pb:pa;
       line({x:left.x-24,y:left.y},{x:right.x+24,y:left.y},'rgba(255,255,255,.8)',1.2,[5,4]);   // 수평 기준선
       line(pa,pb,cssVar(c),3);
@@ -1753,10 +1770,10 @@ function drawEditor(k, active){
     });
     // 몸 중심 수직선(참고용)
     const mx = (P('shL').x+P('shR').x)/2, mx2 = (P('hipL').x+P('hipR').x)/2;
-    line({x:mx,y:Math.min(P('earL').y,P('earR').y)-10},{x:mx2,y:Math.max(P('hipL').y,P('hipR').y)+10},'rgba(255,255,255,.35)',1,[2,4]);
+    if (!slot.noHip) line({x:mx,y:Math.min(P('earL').y,P('earR').y)-10},{x:mx2,y:Math.max(P('hipL').y,P('hipR').y)+10},'rgba(255,255,255,.35)',1,[2,4]);
   } else {
-    const e=P('ear'), c=slot.points.c7 ? P('c7') : P('shoulder'), s=P('shoulder'), h=P('hip');
-    line(s,h,cssVar('--hip'),2);
+    const e=P('ear'), c=slot.points.c7 ? P('c7') : P('shoulder'), s=P('shoulder'), h = slot.noHip ? { x:s.x, y:Math.min(H-10, s.y+60) } : P('hip');
+    if (!slot.noHip) line(s,h,cssVar('--hip'),2);
     line({x:e.x,y:e.y-30},{x:e.x,y:h.y+20},'rgba(255,255,255,.3)',1,[2,4]);              // 귀 기준 수직선(참고용)
     const dir = e.x >= c.x ? 1 : -1;
     line(c,{x:c.x+dir*Math.max(70,Math.abs(e.x-c.x)+40),y:c.y},'rgba(255,255,255,.85)',1.4,[5,4]); // C7 수평선
@@ -1767,7 +1784,7 @@ function drawEditor(k, active){
     if (slot.points.c7){ line(c, s, cssVar('--sh'), 2.5); label(`어깨각 ${fmt(m.sa)}°`, s.x + (dir>0 ? 14 : -120), s.y + 24); }
   }
   for (const key in slot.points){
-    if (!POINT_INFO[key]) continue;
+    if (!POINT_INFO[key] || (slot.noHip && /^hip/.test(key))) continue;
     const p = P(key), col = cssVar(POINT_INFO[key].c), on = key===active;
     if (slot.method === 'manual' && !(slot.touched||{})[key] && !on){ g.save(); g.setLineDash([3,3]); g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(p.x,p.y,14,0,Math.PI*2); g.stroke(); g.restore(); }
     g.beginPath(); g.arc(p.x,p.y,on?12:8,0,Math.PI*2); g.fillStyle='#fff'; g.fill();
@@ -1790,6 +1807,7 @@ function drawEditor(k, active){
   const bd = $('#badge-'+k); if (bd) bd.innerHTML = `<span class="pill gray">${nShot}회째 촬영</span> ` + (slot.method==='manual' ? '<span class="pill gray">직접 지정</span>' : `<span class="pill brand">AI 인식${slot.edited?' 후 수정':''}</span>`);
   const sn = $('#ed-'+k+' [data-shotn]'); if (sn) sn.textContent = `(${Math.min(nShot+1,3)}/3)`;
   const mb = $('#ed-'+k+' [data-more]'); if (mb) mb.style.display = nShot >= 3 ? 'none' : '';
+  const ah = $('#ed-'+k+' [data-act=addhip]'); if (ah) ah.hidden = !slot.noHip;
 }
 
 
