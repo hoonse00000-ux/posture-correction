@@ -271,6 +271,17 @@ table.t tr.click{cursor:pointer} table.t tr.click:hover td{background:var(--sunk
 .set-grid .h{font-size:13px;color:var(--ink-3)}
 @media (max-width:640px){.set-grid{grid-template-columns:repeat(3,1fr)}.set-grid .h{display:none}.set-grid .lab{grid-column:1/-1;margin-top:10px}}
 
+.cam-bg{position:fixed;inset:0;background:#000;z-index:80;display:flex;flex-direction:column}
+.cam-view{position:relative;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cam-view video{width:100%;height:100%;object-fit:contain;background:#000}
+.cam-view video.mirror{transform:scaleX(-1)}
+.cam-guide{position:absolute;inset:0;pointer-events:none}
+.cam-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:700;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);pointer-events:none}
+.cam-tip{position:absolute;top:12px;left:12px;right:12px;text-align:center;color:#fff;font-size:14px;background:rgba(0,0,0,.45);padding:8px 12px;border-radius:10px}
+.cam-bar{display:flex;align-items:center;justify-content:space-around;gap:6px;padding:16px 14px calc(16px + env(safe-area-inset-bottom));background:#000}
+.cam-bar button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:10px 12px;font:inherit;font-size:13px;min-width:56px;white-space:nowrap;cursor:pointer}
+.cam-bar .shoot{width:72px;height:72px;min-width:72px;padding:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.35)}
+.cam-bar .shoot:disabled{opacity:.5}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,32,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;padding:40px 14px;overflow-y:auto}
 .modal-bg.on{display:flex}
 .modal{background:#fff;border-radius:18px;max-width:660px;width:100%;padding:24px}
@@ -661,6 +672,70 @@ function normEmail(e){
   if (domain === 'gmail.com' || domain === 'googlemail.com') return local.split('+')[0].replace(/\./g, '') + '@gmail.com';
   return e;
 }
+/* ---- 앱 안 카메라: capture 입력을 누르면 브라우저 카메라를 바로 켬 (안 되면 기본 카메라/앨범으로) ---- */
+const liveCamOK = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext);
+let camBypass = false;
+document.addEventListener('click', e => {
+  const inp = e.target;
+  if (!(inp instanceof HTMLInputElement) || inp.type !== 'file' || !inp.hasAttribute('capture')) return;
+  if (camBypass){ camBypass = false; return; }
+  if (!liveCamOK()) return;
+  e.preventDefault();
+  openLiveCamera(inp);
+}, true);
+function nativePick(inp){ camBypass = true; try { inp.click(); } catch(e){ camBypass = false; } }
+function deliverFile(inp, file){
+  try { const dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles:true })); return true; }
+  catch(e){ return false; }
+}
+async function openLiveCamera(inp){
+  const slot = inp.closest('.slot'), side = slot && slot.id === 'slot-side';
+  let facing = 'environment', stream = null, timer = 0, busy = false;
+  const bg = document.createElement('div'); bg.className = 'cam-bg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','카메라');
+  bg.innerHTML = `<div class="cam-view"><video playsinline autoplay muted></video>
+      <svg class="cam-guide" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="50" y1="0" x2="50" y2="100" stroke="rgba(255,255,255,.35)" stroke-width=".3" stroke-dasharray="1.5 1.5"/><line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,.2)" stroke-width=".3" stroke-dasharray="1.5 1.5"/></svg>
+      <div class="cam-tip">${side ? '옆으로 서서 귀·어깨·골반이 한 줄로 보이게, 머리부터 엉덩이까지 화면에 담아 주세요.' : '정면을 보고 서서, 머리부터 엉덩이까지 화면에 담아 주세요.'} 휴대폰은 가슴 높이에서 똑바로 세워 주세요.</div>
+      <div class="cam-count" hidden></div></div>
+    <div class="cam-bar"><button type="button" data-c="close">닫기</button><button type="button" data-c="timer">타이머 끔</button><button type="button" class="shoot" data-c="shoot" aria-label="찍기"></button><button type="button" data-c="flip">전환</button><button type="button" data-c="album">앨범</button></div>`;
+  document.body.appendChild(bg); document.body.style.overflow = 'hidden';
+  const video = bg.querySelector('video'), cnt = bg.querySelector('.cam-count'), shoot = bg.querySelector('[data-c=shoot]');
+  const stop = () => { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+  const close = () => { stop(); bg.remove(); document.body.style.overflow = ''; };
+  const start = async () => {
+    stop(); shoot.disabled = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ facingMode:{ ideal:facing }, width:{ ideal:1920 }, height:{ ideal:1920 } } });
+      video.srcObject = stream; video.classList.toggle('mirror', facing === 'user');
+      await video.play().catch(()=>{}); shoot.disabled = false;
+    } catch(err){
+      close();
+      toast(/NotAllowed|Permission/i.test(err.name||'') ? '카메라 권한이 꺼져 있어요. 휴대폰 기본 카메라로 열게요.' : '이 브라우저에서 카메라를 켜지 못했어요. 기본 카메라로 열게요.');
+      setTimeout(() => nativePick(inp), 300);
+    }
+  };
+  const capture = () => new Promise(res => {
+    const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return res(null);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(video, 0, 0, w, h);   // 저장 사진은 좌우 반전하지 않음 (좌우 기울기 방향 유지)
+    c.toBlob(b => res(b ? new File([b], `photo-${Date.now()}.jpg`, { type:'image/jpeg' }) : null), 'image/jpeg', 0.92);
+  });
+  bg.querySelector('[data-c=close]').onclick = close;
+  bg.querySelector('[data-c=album]').onclick = () => { close(); const alt = slot && slot.querySelector('input[type=file]:not([capture])'); if (alt) alt.click(); else nativePick(inp); };
+  bg.querySelector('[data-c=flip]').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; start(); };
+  const tb = bg.querySelector('[data-c=timer]');
+  tb.onclick = () => { timer = timer === 0 ? 3 : timer === 3 ? 5 : timer === 5 ? 10 : 0; tb.textContent = timer ? `타이머 ${timer}초` : '타이머 끔'; };
+  shoot.onclick = async () => {
+    if (busy) return; busy = true; shoot.disabled = true;
+    for (let i = timer; i > 0; i--){ cnt.hidden = false; cnt.textContent = i; await new Promise(r => setTimeout(r, 1000)); if (!bg.isConnected){ busy = false; return; } }
+    cnt.hidden = true;
+    const f = await capture(); close(); busy = false;
+    if (!f){ toast('사진을 찍지 못했어요. 다시 눌러 주세요.'); return; }
+    if (!deliverFile(inp, f)) toast('사진을 넘기지 못했어요. 앨범에서 골라 주세요.');
+  };
+  bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  start();
+}
+
 const fbReady = () => FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId;
 function showServerDown(e){
   // 서버 설정이 들어 있는 배포본에서는 이 기기 저장(비밀번호) 방식으로 넘어가지 않음: 응답이 연구자에게 전달되지 않기 때문
@@ -1174,7 +1249,7 @@ function slotHtml(k, title, desc){
           <div class="t">${k==='front'?'정면':'측면'} 사진을 찍어 주세요</div>
           <div class="small muted">${desc}</div>
           <div class="pick">
-            <label class="btn primary sm"><input type="file" accept="image/*,.heic,.heif" capture="environment" id="cam-${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>카메라로 찍기</label>
+            <label class="btn primary sm"><input type="file" accept="image/*" capture="environment" id="cam-${k}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>카메라로 찍기</label>
             <label class="btn sm"><input type="file" accept="image/*,.heic,.heif" id="file-${k}">앨범에서 고르기</label>
           </div>
         </div>
@@ -1533,8 +1608,8 @@ function mountEditor(k){
   box.innerHTML = `<div class="canvas-box"><canvas id="cv-${k}" aria-label="${k==='front'?'정면':'측면'} 사진 기준점 편집"></canvas></div>
     <ul class="pguide">${POINT_GUIDE[k].map(([c,n,d])=>`<li><i style="background:var(${c})"></i><b>${n}</b><span>${d}</span></li>`).join('')}</ul>
     <div class="row" style="margin-top:10px">
-      <label class="btn sm"><input type="file" accept="image/*,.heic,.heif" capture="environment" data-act="retake">다시 찍기</label>
-      <label class="btn sm" data-more><input type="file" accept="image/*,.heic,.heif" capture="environment" data-act="more">(선택) 한 번 더 찍기 <span data-shotn></span></label>
+      <label class="btn sm"><input type="file" accept="image/*" capture="environment" data-act="retake">다시 찍기</label>
+      <label class="btn sm" data-more><input type="file" accept="image/*" capture="environment" data-act="more">(선택) 한 번 더 찍기 <span data-shotn></span></label>
       <button class="btn sm" data-act="ai">AI 다시 인식</button>
       <button class="btn sm" data-act="reset">점 초기 위치로</button>
       <span class="spacer"></span>
